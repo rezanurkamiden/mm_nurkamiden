@@ -52,13 +52,18 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({
     }
     setBusy(true);
     try {
-      const { error } =
+      const { data, error } =
         authMode === 'login'
           ? await sb.auth.signInWithPassword({ email: email.trim(), password })
           : await sb.auth.signUp({ email: email.trim(), password });
 
       if (error) {
         onToast(error.message);
+        return;
+      }
+      if (authMode === 'signup' && !data.session) {
+        onToast('Akun dibuat! Matikan "Confirm email" di Supabase Auth lalu Masuk.');
+        setAuthMode('login');
         return;
       }
       onToast(

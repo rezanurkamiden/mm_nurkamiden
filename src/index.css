@@ -51,16 +51,28 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   background: var(--bg-stage);
   color: var(--text-primary);
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
   font-variant-numeric: tabular-nums;
   transition: background 0.25s ease, color 0.25s ease;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
 }
 
 .hidden {
@@ -70,7 +82,7 @@ body {
 /* Desktop Stage & Phone Shell */
 .desktop-stage {
   width: 100%;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -81,7 +93,7 @@ body {
   width: 100%;
   max-width: 412px;
   height: 860px;
-  max-height: 94vh;
+  max-height: 94dvh;
   background: var(--bg-app);
   border-radius: 44px;
   box-shadow: 0 30px 80px -15px rgba(15, 23, 42, 0.28), 0 0 0 8px rgba(15, 23, 42, 0.06);
@@ -92,15 +104,61 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
-@media (max-width: 480px) {
-  .desktop-stage { padding: 0; }
+.mobile-sync-pill {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .desktop-stage {
+    padding: 0;
+    align-items: stretch;
+  }
   .phone-shell {
     max-width: 100%;
-    height: 100vh;
-    max-height: 100vh;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: 0;
     box-shadow: none;
     border: none;
+  }
+  .status-bar {
+    display: none !important;
+  }
+  .app-topbar {
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px !important;
+  }
+  .app-viewport {
+    padding: 4px 14px calc(98px + env(safe-area-inset-bottom)) !important;
+  }
+  .bottom-dock {
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    height: 64px !important;
+  }
+  .mobile-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+  }
+  .hero-balance {
+    font-size: 25px !important;
+  }
+  .big-metric {
+    font-size: 16.5px !important;
+  }
+  .form-input,
+  .form-select,
+  .ai-input-box textarea {
+    font-size: 16px !important;
   }
 }
 
@@ -282,7 +340,11 @@ body {
 
 .quick-ai-text {
   flex: 1;
-  font-size: 13px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
   color: var(--text-muted);
   font-weight: 500;
 }
@@ -401,18 +463,20 @@ body {
 
 .bento-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
   margin-bottom: 12px;
 }
 
 .bento-card {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 24px;
-  padding: 16px;
+  border-radius: 22px;
+  padding: 14px;
   box-shadow: var(--shadow-card);
   margin-bottom: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bento-grid-2 .bento-card {

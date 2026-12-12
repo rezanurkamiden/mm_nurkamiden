@@ -629,23 +629,37 @@ export default function App() {
         </header>
 
         <div className="app-topbar">
-          <div className="family-brand" onClick={() => setAuthOpen(true)}>
+          <div
+            className="family-brand"
+            style={{ minWidth: 0, flex: 1 }}
+            onClick={() => setAuthOpen(true)}
+          >
             <div className="family-avatar-stack">
               <span className="av av-1" style={{ background: '#4f46e5' }}>
                 {currentActorName.charAt(0).toUpperCase()}
               </span>
               <span className="av av-2">A</span>
             </div>
-            <div className="family-meta">
+            <div className="family-meta" style={{ minWidth: 0 }}>
               <span className="family-label">
                 {currentActorName} • {currentRoleLabel}
               </span>
-              <h1 className="family-name">
+              <h1 className="family-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {familyCtx?.familyName ?? 'Nurkamiden'} <ChevronDown size={14} />
               </h1>
             </div>
           </div>
-          <div className="topbar-actions">
+          <div className="topbar-actions" style={{ alignItems: 'center', flexShrink: 0 }}>
+            <span className="mobile-sync-pill" onClick={() => setAuthOpen(true)}>
+              <span
+                className="island-dot"
+                style={{
+                  background: isCloudSynced ? '#10b981' : '#f59e0b',
+                  boxShadow: 'none',
+                }}
+              />
+              {isCloudSynced ? 'Sync' : 'Lokal'}
+            </span>
             <button
               className="icon-pill"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}

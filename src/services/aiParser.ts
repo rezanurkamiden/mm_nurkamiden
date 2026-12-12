@@ -5,7 +5,7 @@ export interface GroqConfig {
   apiKey: string;
 }
 
-const TODAY = '2026-12-11';
+const getToday = () => new Date().toISOString().slice(0, 10);
 
 export async function parseExpenseWithAI(
   rawInput: string,
@@ -14,6 +14,7 @@ export async function parseExpenseWithAI(
   groqConfig: GroqConfig,
   categories: string[] = ['Kebutuhan Anak', 'Rumah & Minum', 'Listrik & Tagihan', 'Makan & Lainnya']
 ): Promise<AIDraft> {
+  const TODAY = getToday();
   const walletList = wallets
     .filter((w) => !w.isSavings)
     .map((w) => ({ id: w.id, name: w.name }));
@@ -124,6 +125,7 @@ Format JSON:
 }
 
 function parseLocalFallback(rawInput: string, wallets: Wallet[]): AIDraft {
+  const TODAY = getToday();
   const raw = rawInput.trim();
   const lower = raw.toLowerCase();
 

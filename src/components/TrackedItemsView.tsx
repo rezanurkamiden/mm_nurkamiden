@@ -13,13 +13,15 @@ export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
   canEdit,
   onOpenAddTracked,
 }) => {
+  const currentMonth = new Date().toISOString().slice(0, 7);
+
   const summaries = state.trackedConfigs.map((cfg) => {
     const purchases: { date: string; qty: number; amount: number; by: string }[] = [];
     let totalQty = 0;
     let totalAmount = 0;
 
     state.transactions.forEach((tx) => {
-      if (tx.date.startsWith('2026-12') && tx.trackedItems) {
+      if (tx.date.startsWith(currentMonth) && tx.trackedItems) {
         tx.trackedItems.forEach((ti) => {
           if (ti.itemKey === cfg.key) {
             totalQty += ti.qty;
@@ -41,7 +43,7 @@ export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
   return (
     <>
       <div className="section-header" style={{ marginTop: 4 }}>
-        <h2 className="section-title">Total Pembelian Barang (Des 2026)</h2>
+        <h2 className="section-title">Total Pembelian Barang Bulan Ini</h2>
         {canEdit && (
           <button className="section-link" onClick={onOpenAddTracked}>
             + Pantau Barang
@@ -52,6 +54,15 @@ export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
       <p className="sheet-hint" style={{ marginBottom: 12 }}>
         Otomatis terhitung setiap kali Anda mencatat pengeluaran (via Groq AI atau form manual).
       </p>
+
+      {summaries.length === 0 && (
+        <div className="bento-card">
+          <p className="sub-metric">
+            Belum ada barang yang dipantau. Ketuk <strong>+ Pantau Barang</strong> untuk menambah
+            Susu, Pampers, Aqua, Token Listrik, dll.
+          </p>
+        </div>
+      )}
 
       {summaries.map((item) => (
         <div className="bento-card" key={item.key}>

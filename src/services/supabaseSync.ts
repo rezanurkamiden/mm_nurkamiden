@@ -82,39 +82,12 @@ export async function createFamilySpace(
   });
   if (memErr) throw new Error(memErr.message);
 
-  // Seed default wallets, categories, budgets, and tracked items
-  await sb.from('wallets').insert([
-    { family_id: fam.id, name: 'BCA Ayah', type: 'bank', balance_idr: 0, is_savings: false },
-    { family_id: fam.id, name: 'Mandiri Ibu', type: 'bank', balance_idr: 0, is_savings: false },
-    { family_id: fam.id, name: 'Tunai Rumah', type: 'cash', balance_idr: 0, is_savings: false },
-    { family_id: fam.id, name: 'Tabungan Keluarga', type: 'savings', balance_idr: 0, is_savings: true },
-  ]);
-
+  // Seed default categories only; user starts cleanly from 0 for wallets, budgets, & tracked items
   await sb.from('categories').insert(
     INITIAL_STATE.categories.map((c) => ({
       family_id: fam.id,
       name: c,
       kind: 'expense',
-    }))
-  );
-
-  await sb.from('budgets').insert(
-    INITIAL_STATE.budgets.map((b) => ({
-      family_id: fam.id,
-      category_name: b.category,
-      limit_idr: b.limit,
-      period_month: '2026-12',
-    }))
-  );
-
-  await sb.from('tracked_configs').insert(
-    INITIAL_STATE.trackedConfigs.map((t) => ({
-      family_id: fam.id,
-      item_key: t.key,
-      name: t.name,
-      unit: t.unit,
-      icon: t.icon,
-      auto_calendar: t.autoCalendar,
     }))
   );
 

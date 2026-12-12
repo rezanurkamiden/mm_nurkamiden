@@ -101,8 +101,9 @@ export default function App() {
   const [trackedUnit, setTrackedUnit] = useState('pack');
   const [trackedIcon, setTrackedIcon] = useState('🛒');
 
+  const todayStr = new Date().toISOString().slice(0, 10);
   // Add Calendar Event form
-  const [eventDate, setEventDate] = useState('2026-12-12');
+  const [eventDate, setEventDate] = useState(todayStr);
   const [eventTitle, setEventTitle] = useState('');
 
   const sb = getSupabaseClient();
@@ -322,7 +323,7 @@ export default function App() {
           type: manualType,
           amount: amt,
           walletId,
-          date: '2026-12-12',
+          date: todayStr,
           by: currentActorName,
           source: 'Manual',
           merchant: 'Manual Entry',
@@ -332,7 +333,7 @@ export default function App() {
       );
       if (autoCalEvent) {
         await dbAddCalendarEvent(sb, familyCtx.familyId, {
-          date: '2026-12-12',
+          date: todayStr,
           title: autoCalEvent.title,
           tag: autoCalEvent.tag,
           color: autoCalEvent.color,
@@ -348,7 +349,7 @@ export default function App() {
         if (autoCalEvent) {
           next.calendarEvents.unshift({
             id: 'c_' + Date.now(),
-            date: '2026-12-12',
+            date: todayStr,
             title: autoCalEvent.title,
             tag: autoCalEvent.tag,
             color: autoCalEvent.color,
@@ -362,7 +363,7 @@ export default function App() {
           type: manualType,
           amount: amt,
           walletId,
-          date: '2026-12-12',
+          date: todayStr,
           by: currentActorName,
           source: 'Manual',
           merchant: 'Manual Entry',
@@ -490,7 +491,7 @@ export default function App() {
           amount: amt,
           walletId: fromW.id,
           toWalletId: toW.id,
-          date: '2026-12-12',
+          date: todayStr,
           by: currentActorName,
           source: 'Manual',
           merchant: 'Internal',
@@ -518,7 +519,7 @@ export default function App() {
           amount: amt,
           walletId: fromW.id,
           toWalletId: toW.id,
-          date: '2026-12-12',
+          date: todayStr,
           by: currentActorName,
           source: 'Manual',
           merchant: 'Internal',
@@ -658,7 +659,7 @@ export default function App() {
                   boxShadow: 'none',
                 }}
               />
-              {isCloudSynced ? 'Sync' : 'Lokal'}
+              {isCloudSynced ? 'Sync' : sb ? 'Login' : 'Lokal'}
             </span>
             <button
               className="icon-pill"

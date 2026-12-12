@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { Wallet } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { getSupabaseConfig } from '../services/supabaseClient';
@@ -9,12 +10,15 @@ interface SettingsSheetProps {
   wallets: Wallet[];
   categories: string[];
   canAdmin: boolean;
+  isSaving: boolean;
   groqConfig: GroqConfig;
   isCloudSynced: boolean;
   onClose: () => void;
-  onAddWallet: (wallet: Omit<Wallet, 'id'>) => void;
-  onAddCategory: (category: string) => void;
-  onRemoveCategory: (category: string) => void;
+  onAddWallet: (wallet: Omit<Wallet, 'id'>) => Promise<void>;
+  onUpdateWallet: (walletId: string, wallet: Omit<Wallet, 'id'>) => Promise<void>;
+  onDeleteWallet: (wallet: Wallet) => Promise<void>;
+  onAddCategory: (category: string) => Promise<void>;
+  onRemoveCategory: (category: string) => Promise<void>;
   onSaveGroqConfig: (cfg: GroqConfig) => void;
   onSaveSupabaseConfig: (url: string, anonKey: string) => void;
   onResetDemo: () => void;
@@ -26,10 +30,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   wallets,
   categories,
   canAdmin,
+  isSaving,
   groqConfig,
   isCloudSynced,
   onClose,
   onAddWallet,
+  onUpdateWallet,
+  onDeleteWallet,
   onAddCategory,
   onRemoveCategory,
   onSaveGroqConfig,
@@ -40,6 +47,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const sbCfg = getSupabaseConfig();
   const [sbUrl, setSbUrl] = useState(sbCfg.url);
   const [sbAnonKey, setSbAnonKey] = useState(sbCfg.anonKey);
+  const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState<Wallet['type']>('Bank');
   const [balance, setBalance] = useState('');
@@ -77,9 +85,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     }
   };
 
-  const handleAddWallet = () => {
+  const handleSaveWallet = async () => {
     if (!canAdmin) {
-      onToast('Akun Read-only tidak dapat menambah rekening.');
+      onToast('Akun Read-only tidak dapat mengelola rekening.');
       return;
     }
     const bal = parseInt(balance.replace(/\D/g, ''), 10) || 0;
@@ -87,14 +95,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       onToast('Masukkan nama rekening atau wallet.');
       return;
     }
-    onAddWallet({
+    const payload = {
       name: name.trim(),
       type,
       balance: bal,
       isSavings: type === 'Savings',
-    });
+    };
+    if (editingWalletId) {
+      await onUpdateWallet(editingWalletId, payload);
+      setEditingWalletId(null);
+    } else {
+      await onAddWallet(payload);
+    }
     setName('');
     setBalance('');
+  };
+
+  const handleStartEditWallet = (w: Wallet) => {
+    setEditingWalletId(w.id);
+    setName(w.name);
+    setType(w.type);
+    setBalance(String(w.balance));
   };
 
   const handleAddCategory = () => {
@@ -175,10 +196,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           </div>
 
-          {/* Tambah Rekening / Wallet */}
+          {/* Tambah / Edit Rekening / Wallet */}
           <div className="draft-card">
             <div className="card-kicker">
-              <span>🏦 Tambah Rekening / Wallet</span>
+              <span>
+                {editingWalletId ? '✏️ Edit Rekening / Wallet' : '🏦 Tambah Rekening / Wallet'}
+              </span>
               <span className="pill pill-indigo">{wallets.length} Aktif</span>
             </div>
             <div className="form-stack">
@@ -207,7 +230,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </select>
                 </div>
                 <div className="form-field">
-                  <label className="form-label">Saldo Awal (Rp)</label>
+                  <label className="form-label">Saldo (Rp)</label>
                   <input
                     type="number"
                     className="form-input"
@@ -217,13 +240,32 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
               </div>
-              <button
-                className="btn-primary-gradient"
-                style={{ width: '100%', justifyContent: 'center' }}
-                onClick={handleAddWallet}
-              >
-                + Tambah Rekening
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {editingWalletId && (
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      setEditingWalletId(null);
+                      setName('');
+                      setBalance('');
+                    }}
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  className="btn-primary-gradient"
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={handleSaveWallet}
+                  disabled={isSaving}
+                >
+                  {isSaving
+                    ? 'Menyimpan...'
+                    : editingWalletId
+                    ? 'Simpan Perubahan'
+                    : '+ Tambah Rekening'}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -232,17 +274,40 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             <div className="card-kicker">
               <span>Daftar Rekening Saat Ini</span>
             </div>
-            <div className="list-stack">
-              {wallets.map((w) => (
-                <div className="list-row" key={w.id} style={{ padding: '6px 0' }}>
-                  <div className="row-main">
-                    <div className="row-title">{w.name}</div>
-                    <div className="row-sub">{w.type}</div>
+            {wallets.length > 0 ? (
+              <div className="list-stack">
+                {wallets.map((w) => (
+                  <div className="list-row" key={w.id} style={{ padding: '6px 0' }}>
+                    <div className="row-main">
+                      <div className="row-title">{w.name}</div>
+                      <div className="row-sub">{w.type}</div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <strong>{formatRpPlain(w.balance)}</strong>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditWallet(w)}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                        aria-label={`Edit ${w.name}`}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteWallet(w)}
+                        disabled={isSaving}
+                        style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer' }}
+                        aria-label={`Hapus ${w.name}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
-                  <strong>{formatRpPlain(w.balance)}</strong>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="sub-metric">Belum ada rekening ditambahkan.</p>
+            )}
           </div>
 
           {/* Konfigurasi Groq AI */}

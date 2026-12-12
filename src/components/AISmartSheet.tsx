@@ -6,6 +6,7 @@ import { formatRpPlain } from '../utils/format';
 
 interface AISmartSheetProps {
   isOpen: boolean;
+  isSaving?: boolean;
   wallets: Wallet[];
   categories: string[];
   trackedConfigs: TrackedItemConfig[];
@@ -36,6 +37,7 @@ const EXPENSE_PRESETS = [
 
 export const AISmartSheet: React.FC<AISmartSheetProps> = ({
   isOpen,
+  isSaving = false,
   wallets,
   categories,
   trackedConfigs,
@@ -368,8 +370,9 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
                   className="btn-primary-gradient"
                   style={{ justifyContent: 'center' }}
                   onClick={handleConfirm}
+                  disabled={isSaving}
                 >
-                  Konfirmasi &amp; Simpan
+                  {isSaving ? 'Menyimpan...' : 'Konfirmasi & Simpan'}
                 </button>
               </div>
             </div>

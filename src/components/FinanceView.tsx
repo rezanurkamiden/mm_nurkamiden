@@ -1,5 +1,6 @@
 import React from 'react';
-import { FamilyHubState } from '../types/familyHub';
+import { Pencil, Trash2 } from 'lucide-react';
+import { BudgetItem, FamilyHubState, Transaction } from '../types/familyHub';
 import { formatRp, formatRpPlain } from '../utils/format';
 
 interface FinanceViewProps {
@@ -8,7 +9,11 @@ interface FinanceViewProps {
   canEdit: boolean;
   onOpenTransfer: () => void;
   onOpenManualTx: () => void;
+  onEditTransaction: (tx: Transaction) => void;
+  onDeleteTransaction: (tx: Transaction) => void;
   onOpenBudgetModal: () => void;
+  onEditBudget: (b: BudgetItem) => void;
+  onDeleteBudget: (b: BudgetItem) => void;
   onOpenAI: () => void;
 }
 
@@ -18,7 +23,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   canEdit,
   onOpenTransfer,
   onOpenManualTx,
+  onEditTransaction,
+  onDeleteTransaction,
   onOpenBudgetModal,
+  onEditBudget,
+  onDeleteBudget,
   onOpenAI,
 }) => {
   const getWalletName = (id: string) =>
@@ -40,7 +49,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     <>
       <div className="section-header" style={{ marginTop: 4 }}>
         <h2 className="section-title">Wallet &amp; Rekening</h2>
-        {canEdit && (
+        {canEdit && state.wallets.length >= 2 && (
           <button className="section-link" onClick={onOpenTransfer}>
             + Transfer
           </button>
@@ -94,14 +103,36 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
+                      alignItems: 'center',
                       fontSize: '12.5px',
                       fontWeight: 700,
+                      gap: 8,
                     }}
                   >
-                    <span>{b.category}</span>
+                    <span style={{ flex: 1 }}>{b.category}</span>
                     <span>
                       {formatRpPlain(spent)} / {formatRpPlain(b.limit)}
                     </span>
+                    {canEdit && (
+                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => onEditBudget(b)}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                          aria-label={`Edit budget ${b.category}`}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteBudget(b)}
+                          style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer' }}
+                          aria-label={`Hapus budget ${b.category}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </span>
+                    )}
                   </div>
                   <div className="progress-track">
                     <div className={`progress-fill ${barColor}`} style={{ width: `${pct}%` }} />
@@ -154,7 +185,32 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       {sign}
                       {formatRpPlain(tx.amount)}
                     </div>
-                    <div className="row-sub">{tx.date}</div>
+                    <div
+                      className="row-sub"
+                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 3 }}
+                    >
+                      <span>{tx.date}</span>
+                      {canEdit && tx.type !== 'transfer' && (
+                        <button
+                          type="button"
+                          onClick={() => onEditTransaction(tx)}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0 }}
+                          aria-label="Edit transaksi"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTransaction(tx)}
+                          style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer', padding: 0 }}
+                          aria-label="Hapus transaksi"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

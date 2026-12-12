@@ -12,9 +12,14 @@ import {
 } from 'lucide-react';
 import {
   AIDraft,
+  BudgetItem,
+  CalendarEvent,
   FamilyHubState,
+  RepeatInterval,
   TabId,
+  TrackedItemConfig,
   TrackedItemPurchase,
+  Transaction,
   Wallet,
 } from './types/familyHub';
 import { INITIAL_STATE, loadState, saveState } from './data/initialData';
@@ -33,13 +38,21 @@ import {
   dbAddTrackedConfig,
   dbAddTransactionAndUpdateWallets,
   dbAddWallet,
+  dbDeleteBudget,
+  dbDeleteCalendarEvent,
   dbDeleteCategory,
+  dbDeleteTrackedConfig,
+  dbDeleteTransactionAndWallets,
+  dbDeleteWallet,
+  dbUpdateCalendarEvent,
+  dbUpdateTrackedConfig,
+  dbUpdateTransactionAndWallets,
+  dbUpdateWallet,
   dbUpsertBudget,
   FamilyContext,
   fetchFamilyState,
   getMyFamilyContext,
 } from './services/supabaseSync';
-import { formatRpPlain } from './utils/format';
 
 type ModalType =
   | 'transfer'
@@ -62,6 +75,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [modal, setModal] = useState<ModalType>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Supabase Auth & Realtime state
   const [sbVersion, setSbVersion] = useState(0);
@@ -83,7 +97,8 @@ export default function App() {
   const [transferTo, setTransferTo] = useState('');
   const [transferAmount, setTransferAmount] = useState('1000000');
 
-  // Manual Transaction form
+  // Manual Transaction form (create or edit)
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [manualType, setManualType] = useState<'income' | 'expense'>('expense');
   const [manualTitle, setManualTitle] = useState('');
   const [manualAmount, setManualAmount] = useState('');
@@ -92,19 +107,23 @@ export default function App() {
   const [manualTrackedKey, setManualTrackedKey] = useState('');
   const [manualTrackedQty, setManualTrackedQty] = useState('1');
 
-  // Budget form
+  // Budget form (create or edit)
+  const [editingBudgetId, setEditingBudgetId] = useState<string | undefined>(undefined);
   const [budgetCategory, setBudgetCategory] = useState('Kebutuhan Anak');
   const [budgetLimit, setBudgetLimit] = useState('2000000');
 
-  // Add Tracked Item form
+  // Tracked Item form (create or edit)
+  const [editingTrackedKey, setEditingTrackedKey] = useState<string | null>(null);
   const [trackedName, setTrackedName] = useState('');
   const [trackedUnit, setTrackedUnit] = useState('pack');
   const [trackedIcon, setTrackedIcon] = useState('🛒');
 
+  // Calendar Event form (create or edit + repeat)
   const todayStr = new Date().toISOString().slice(0, 10);
-  // Add Calendar Event form
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventDate, setEventDate] = useState(todayStr);
   const [eventTitle, setEventTitle] = useState('');
+  const [eventRepeat, setEventRepeat] = useState<RepeatInterval>('none');
 
   const sb = getSupabaseClient();
   const isCloudSynced = Boolean(sb && userId && familyCtx);
@@ -112,6 +131,18 @@ export default function App() {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
+  };
+
+  const withSaving = async (fn: () => Promise<void>) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await fn();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const syncFromCloud = useCallback(async () => {
@@ -146,7 +177,6 @@ export default function App() {
     };
   }, [sbVersion, syncFromCloud]);
 
-  // Supabase Realtime listener for instant sync between Ayah & Ibu
   useEffect(() => {
     if (!sb || !familyCtx) return;
     const channel = sb
@@ -165,7 +195,6 @@ export default function App() {
     };
   }, [sb, familyCtx]);
 
-  // Persist local state only when in local mode
   useEffect(() => {
     if (!isCloudSynced) {
       saveState(state);
@@ -188,100 +217,130 @@ export default function App() {
 
   const activeWalletDefault = state.wallets[0]?.id ?? '';
 
+  // ---------- AI EXPENSE ----------
   const handleConfirmAIDraft = async (draft: AIDraft) => {
     if (!draft.walletId) return;
-
-    const trackedItems: TrackedItemPurchase[] = [];
-    draft.items.forEach((it) => {
-      if (it.trackedKey) {
-        const cfg = state.trackedConfigs.find((c) => c.key === it.trackedKey);
-        if (cfg) {
-          trackedItems.push({
-            itemKey: cfg.key,
-            label: cfg.name,
-            qty: it.qty ?? 1,
-            unit: it.unit ?? cfg.unit,
-            amount: it.amount,
-          });
+    await withSaving(async () => {
+      const trackedItems: TrackedItemPurchase[] = [];
+      draft.items.forEach((it) => {
+        if (it.trackedKey) {
+          const cfg = state.trackedConfigs.find((c) => c.key === it.trackedKey);
+          if (cfg) {
+            trackedItems.push({
+              itemKey: cfg.key,
+              label: cfg.name,
+              qty: it.qty ?? 1,
+              unit: it.unit ?? cfg.unit,
+              amount: it.amount,
+            });
+          }
         }
-      }
-    });
+      });
 
-    const newTxTitle = draft.items.map((i) => i.name).join(', ');
-    const targetWallet = state.wallets.find((w) => w.id === draft.walletId);
-    const newBalance = (targetWallet?.balance ?? 0) - draft.totalAmount;
+      const newTxTitle = draft.items.map((i) => i.name).join(', ');
+      const targetWallet = state.wallets.find((w) => w.id === draft.walletId);
+      const newBalance = (targetWallet?.balance ?? 0) - draft.totalAmount;
 
-    if (isCloudSynced && sb && userId && familyCtx) {
-      await dbAddTransactionAndUpdateWallets(
-        sb,
-        familyCtx.familyId,
-        userId,
-        {
-          title: newTxTitle,
-          category: draft.category,
-          type: 'expense',
-          amount: draft.totalAmount,
-          walletId: draft.walletId,
-          date: draft.date,
-          by: currentActorName,
-          source: 'Groq AI',
-          merchant: draft.merchant,
-          trackedItems: trackedItems.length ? trackedItems : undefined,
-        },
-        [{ id: draft.walletId, newBalance }]
-      );
-      if (trackedItems.length > 0) {
-        const summaryLabel = trackedItems
-          .map((t) => `${t.label} (${t.qty} ${t.unit})`)
-          .join(' & ');
-        const isBill = trackedItems.some((t) => t.itemKey === 'token');
-        await dbAddCalendarEvent(sb, familyCtx.familyId, {
-          date: draft.date,
-          title: `Beli ${summaryLabel}`,
-          tag: isBill ? 'Tagihan' : 'Belanja',
-          color: isBill ? 'pill-amber' : 'pill-cyan',
-          autoGenerated: true,
-        });
-      }
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        const w = next.wallets.find((x) => x.id === draft.walletId);
-        if (w) w.balance -= draft.totalAmount;
-        next.transactions.unshift({
-          id: 't_' + Date.now(),
-          title: newTxTitle,
-          category: draft.category,
-          type: 'expense',
-          amount: draft.totalAmount,
-          walletId: draft.walletId!,
-          date: draft.date,
-          by: currentActorName,
-          source: 'Groq AI',
-          merchant: draft.merchant,
-          trackedItems: trackedItems.length ? trackedItems : undefined,
-        });
+      if (isCloudSynced && sb && userId && familyCtx) {
+        await dbAddTransactionAndUpdateWallets(
+          sb,
+          familyCtx.familyId,
+          userId,
+          {
+            title: newTxTitle,
+            category: draft.category,
+            type: 'expense',
+            amount: draft.totalAmount,
+            walletId: draft.walletId!,
+            date: draft.date,
+            by: currentActorName,
+            source: 'Groq AI',
+            merchant: draft.merchant,
+            trackedItems: trackedItems.length ? trackedItems : undefined,
+          },
+          [{ id: draft.walletId!, newBalance }]
+        );
         if (trackedItems.length > 0) {
           const summaryLabel = trackedItems
             .map((t) => `${t.label} (${t.qty} ${t.unit})`)
             .join(' & ');
           const isBill = trackedItems.some((t) => t.itemKey === 'token');
-          next.calendarEvents.unshift({
-            id: 'c_' + Date.now(),
+          await dbAddCalendarEvent(sb, familyCtx.familyId, {
             date: draft.date,
             title: `Beli ${summaryLabel}`,
             tag: isBill ? 'Tagihan' : 'Belanja',
             color: isBill ? 'pill-amber' : 'pill-cyan',
             autoGenerated: true,
+            repeat: 'none',
           });
         }
-        return next;
-      });
-    }
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          const w = next.wallets.find((x) => x.id === draft.walletId);
+          if (w) w.balance -= draft.totalAmount;
+          next.transactions.unshift({
+            id: 't_' + Date.now(),
+            title: newTxTitle,
+            category: draft.category,
+            type: 'expense',
+            amount: draft.totalAmount,
+            walletId: draft.walletId!,
+            date: draft.date,
+            by: currentActorName,
+            source: 'Groq AI',
+            merchant: draft.merchant,
+            trackedItems: trackedItems.length ? trackedItems : undefined,
+          });
+          if (trackedItems.length > 0) {
+            const summaryLabel = trackedItems
+              .map((t) => `${t.label} (${t.qty} ${t.unit})`)
+              .join(' & ');
+            const isBill = trackedItems.some((t) => t.itemKey === 'token');
+            next.calendarEvents.unshift({
+              id: 'c_' + Date.now(),
+              date: draft.date,
+              title: `Beli ${summaryLabel}`,
+              tag: isBill ? 'Tagihan' : 'Belanja',
+              color: isBill ? 'pill-amber' : 'pill-cyan',
+              autoGenerated: true,
+              repeat: 'none',
+            });
+          }
+          return next;
+        });
+      }
 
-    setAiOpen(false);
-    showToast('Pengeluaran tersimpan & Kalender otomatis diperbarui!');
+      setAiOpen(false);
+      showToast('Pengeluaran tersimpan & Kalender otomatis diperbarui!');
+    });
+  };
+
+  // ---------- TRANSACTIONS (CREATE, UPDATE, DELETE) ----------
+  const openCreateManualTx = () => {
+    setEditingTx(null);
+    setManualType('expense');
+    setManualTitle('');
+    setManualAmount('');
+    setManualCategory(state.categories[0] ?? 'Kebutuhan Anak');
+    setManualWallet(activeWalletDefault);
+    setManualTrackedKey('');
+    setManualTrackedQty('1');
+    setModal('manualTx');
+  };
+
+  const openEditTransaction = (tx: Transaction) => {
+    setEditingTx(tx);
+    setManualType(tx.type === 'income' ? 'income' : 'expense');
+    setManualTitle(tx.title);
+    setManualAmount(String(tx.amount));
+    setManualCategory(tx.category);
+    setManualWallet(tx.walletId);
+    const firstTracked = tx.trackedItems?.[0];
+    setManualTrackedKey(firstTracked?.itemKey ?? '');
+    setManualTrackedQty(String(firstTracked?.qty ?? 1));
+    setModal('manualTx');
   };
 
   const handleSaveManualTx = async () => {
@@ -292,92 +351,170 @@ export default function App() {
       return;
     }
 
-    let trackedItems: TrackedItemPurchase[] | undefined;
-    let autoCalEvent: { title: string; tag: 'Tagihan' | 'Belanja'; color: string } | null = null;
-    if (manualType === 'expense' && manualTrackedKey) {
-      const cfg = state.trackedConfigs.find((c) => c.key === manualTrackedKey);
-      const qty = Math.max(1, parseInt(manualTrackedQty, 10) || 1);
-      if (cfg) {
-        trackedItems = [{ itemKey: cfg.key, label: cfg.name, qty, unit: cfg.unit, amount: amt }];
-        if (cfg.autoCalendar) {
-          autoCalEvent = {
-            title: `Beli ${cfg.name} (${qty} ${cfg.unit})`,
-            tag: cfg.key === 'token' ? 'Tagihan' : 'Belanja',
-            color: cfg.key === 'token' ? 'pill-amber' : 'pill-cyan',
-          };
+    await withSaving(async () => {
+      let trackedItems: TrackedItemPurchase[] | undefined;
+      let autoCalEvent: { title: string; tag: 'Tagihan' | 'Belanja'; color: string } | null = null;
+      if (manualType === 'expense' && manualTrackedKey) {
+        const cfg = state.trackedConfigs.find((c) => c.key === manualTrackedKey);
+        const qty = Math.max(1, parseInt(manualTrackedQty, 10) || 1);
+        if (cfg) {
+          trackedItems = [{ itemKey: cfg.key, label: cfg.name, qty, unit: cfg.unit, amount: amt }];
+          if (cfg.autoCalendar && !editingTx) {
+            autoCalEvent = {
+              title: `Beli ${cfg.name} (${qty} ${cfg.unit})`,
+              tag: cfg.key === 'token' ? 'Tagihan' : 'Belanja',
+              color: cfg.key === 'token' ? 'pill-amber' : 'pill-cyan',
+            };
+          }
         }
       }
-    }
 
-    const w = state.wallets.find((x) => x.id === walletId);
-    const newBalance = (w?.balance ?? 0) + (manualType === 'income' ? amt : -amt);
+      // Hitung perubahan saldo wallet (kembalikan saldo lama jika sedang edit)
+      const balanceMap = new Map<string, number>();
+      state.wallets.forEach((w) => balanceMap.set(w.id, w.balance));
 
-    if (isCloudSynced && sb && userId && familyCtx) {
-      await dbAddTransactionAndUpdateWallets(
-        sb,
-        familyCtx.familyId,
-        userId,
-        {
-          title: manualTitle.trim(),
-          category: manualType === 'income' ? 'Income' : manualCategory,
-          type: manualType,
-          amount: amt,
-          walletId,
-          date: todayStr,
-          by: currentActorName,
-          source: 'Manual',
-          merchant: 'Manual Entry',
-          trackedItems,
-        },
-        [{ id: walletId, newBalance }]
-      );
-      if (autoCalEvent) {
-        await dbAddCalendarEvent(sb, familyCtx.familyId, {
-          date: todayStr,
-          title: autoCalEvent.title,
-          tag: autoCalEvent.tag,
-          color: autoCalEvent.color,
-          autoGenerated: true,
+      if (editingTx) {
+        const oldBal = balanceMap.get(editingTx.walletId) ?? 0;
+        balanceMap.set(
+          editingTx.walletId,
+          oldBal + (editingTx.type === 'income' ? -editingTx.amount : editingTx.amount)
+        );
+      }
+
+      const targetBal = balanceMap.get(walletId) ?? 0;
+      balanceMap.set(walletId, targetBal + (manualType === 'income' ? amt : -amt));
+
+      const walletUpdates: { id: string; newBalance: number }[] = [];
+      if (editingTx && editingTx.walletId !== walletId) {
+        walletUpdates.push({
+          id: editingTx.walletId,
+          newBalance: balanceMap.get(editingTx.walletId) ?? 0,
         });
       }
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        const targetW = next.wallets.find((x) => x.id === walletId);
-        if (targetW) targetW.balance = newBalance;
-        if (autoCalEvent) {
-          next.calendarEvents.unshift({
-            id: 'c_' + Date.now(),
-            date: todayStr,
-            title: autoCalEvent.title,
-            tag: autoCalEvent.tag,
-            color: autoCalEvent.color,
-            autoGenerated: true,
+      walletUpdates.push({ id: walletId, newBalance: balanceMap.get(walletId) ?? 0 });
+
+      const txPayload: Omit<Transaction, 'id'> = {
+        title: manualTitle.trim(),
+        category: manualType === 'income' ? 'Income' : manualCategory,
+        type: manualType,
+        amount: amt,
+        walletId,
+        date: editingTx?.date ?? todayStr,
+        by: editingTx?.by ?? currentActorName,
+        source: editingTx?.source ?? 'Manual',
+        merchant: editingTx?.merchant ?? 'Manual Entry',
+        trackedItems,
+      };
+
+      if (isCloudSynced && sb && userId && familyCtx) {
+        if (editingTx) {
+          await dbUpdateTransactionAndWallets(sb, editingTx.id, txPayload, walletUpdates);
+        } else {
+          await dbAddTransactionAndUpdateWallets(
+            sb,
+            familyCtx.familyId,
+            userId,
+            txPayload,
+            walletUpdates
+          );
+          if (autoCalEvent) {
+            await dbAddCalendarEvent(sb, familyCtx.familyId, {
+              date: todayStr,
+              title: autoCalEvent.title,
+              tag: autoCalEvent.tag,
+              color: autoCalEvent.color,
+              autoGenerated: true,
+              repeat: 'none',
+            });
+          }
+        }
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          walletUpdates.forEach((u) => {
+            const w = next.wallets.find((x) => x.id === u.id);
+            if (w) w.balance = u.newBalance;
+          });
+          if (editingTx) {
+            const idx = next.transactions.findIndex((t) => t.id === editingTx.id);
+            if (idx >= 0) next.transactions[idx] = { id: editingTx.id, ...txPayload };
+          } else {
+            if (autoCalEvent) {
+              next.calendarEvents.unshift({
+                id: 'c_' + Date.now(),
+                date: todayStr,
+                title: autoCalEvent.title,
+                tag: autoCalEvent.tag,
+                color: autoCalEvent.color,
+                autoGenerated: true,
+                repeat: 'none',
+              });
+            }
+            next.transactions.unshift({ id: 't_' + Date.now(), ...txPayload });
+          }
+          return next;
+        });
+      }
+
+      setEditingTx(null);
+      setManualTitle('');
+      setManualAmount('');
+      setManualTrackedKey('');
+      setModal(null);
+      showToast(editingTx ? 'Transaksi diperbarui!' : 'Transaksi manual berhasil disimpan.');
+    });
+  };
+
+  const handleDeleteTransaction = async (tx: Transaction) => {
+    await withSaving(async () => {
+      const walletUpdates: { id: string; newBalance: number }[] = [];
+      if (tx.type === 'transfer' && tx.toWalletId) {
+        const fromW = state.wallets.find((w) => w.id === tx.walletId);
+        const toW = state.wallets.find((w) => w.id === tx.toWalletId);
+        if (fromW) walletUpdates.push({ id: fromW.id, newBalance: fromW.balance + tx.amount });
+        if (toW) walletUpdates.push({ id: toW.id, newBalance: toW.balance - tx.amount });
+      } else {
+        const w = state.wallets.find((x) => x.id === tx.walletId);
+        if (w) {
+          walletUpdates.push({
+            id: w.id,
+            newBalance: w.balance + (tx.type === 'income' ? -tx.amount : tx.amount),
           });
         }
-        next.transactions.unshift({
-          id: 't_' + Date.now(),
-          title: manualTitle.trim(),
-          category: manualType === 'income' ? 'Income' : manualCategory,
-          type: manualType,
-          amount: amt,
-          walletId,
-          date: todayStr,
-          by: currentActorName,
-          source: 'Manual',
-          merchant: 'Manual Entry',
-          trackedItems,
-        });
-        return next;
-      });
-    }
+      }
 
-    setManualTitle('');
-    setManualAmount('');
-    setManualTrackedKey('');
-    setModal(null);
-    showToast('Transaksi manual berhasil disimpan.');
+      if (isCloudSynced && sb) {
+        await dbDeleteTransactionAndWallets(sb, tx.id, walletUpdates);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          walletUpdates.forEach((u) => {
+            const w = next.wallets.find((x) => x.id === u.id);
+            if (w) w.balance = u.newBalance;
+          });
+          next.transactions = next.transactions.filter((t) => t.id !== tx.id);
+          return next;
+        });
+      }
+      showToast('Transaksi dihapus & saldo wallet disesuaikan.');
+    });
+  };
+
+  // ---------- BUDGETS (CREATE, UPDATE, DELETE) ----------
+  const openCreateBudget = () => {
+    setEditingBudgetId(undefined);
+    setBudgetCategory(state.categories[0] ?? 'Kebutuhan Anak');
+    setBudgetLimit('2000000');
+    setModal('budget');
+  };
+
+  const openEditBudget = (b: BudgetItem) => {
+    setEditingBudgetId(b.id);
+    setBudgetCategory(b.category);
+    setBudgetLimit(String(b.limit));
+    setModal('budget');
   };
 
   const handleSaveBudget = async () => {
@@ -386,84 +523,195 @@ export default function App() {
       showToast('Masukkan nominal batas budget yang valid.');
       return;
     }
-    const existing = state.budgets.find((b) => b.category === budgetCategory);
-    if (isCloudSynced && sb && familyCtx) {
-      await dbUpsertBudget(sb, familyCtx.familyId, budgetCategory, lim, existing?.id);
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        const ex = next.budgets.find((b) => b.category === budgetCategory);
-        if (ex) ex.limit = lim;
-        else next.budgets.push({ id: 'b_' + Date.now(), category: budgetCategory, limit: lim, color: 'fill-indigo' });
-        return next;
-      });
-    }
-    setModal(null);
-    showToast(`Budget ${budgetCategory} diperbarui ke ${formatRpPlain(lim)}.`);
+    await withSaving(async () => {
+      const existing = editingBudgetId
+        ? state.budgets.find((b) => b.id === editingBudgetId)
+        : state.budgets.find((b) => b.category === budgetCategory);
+
+      if (isCloudSynced && sb && familyCtx) {
+        await dbUpsertBudget(sb, familyCtx.familyId, budgetCategory, lim, existing?.id);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          const idx = existing ? next.budgets.findIndex((b) => b.id === existing.id) : -1;
+          if (idx >= 0) {
+            next.budgets[idx].category = budgetCategory;
+            next.budgets[idx].limit = lim;
+          } else {
+            next.budgets.push({
+              id: 'b_' + Date.now(),
+              category: budgetCategory,
+              limit: lim,
+              color: 'fill-indigo',
+            });
+          }
+          return next;
+        });
+      }
+      setEditingBudgetId(undefined);
+      setModal(null);
+      showToast(`Budget ${budgetCategory} disimpan.`);
+    });
   };
 
-  const handleAddTrackedItem = async () => {
+  const handleDeleteBudget = async (b: BudgetItem) => {
+    await withSaving(async () => {
+      if (isCloudSynced && sb) {
+        await dbDeleteBudget(sb, b.id);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.budgets = next.budgets.filter((x) => x.id !== b.id);
+          return next;
+        });
+      }
+      showToast(`Budget ${b.category} dihapus.`);
+    });
+  };
+
+  // ---------- TRACKED ITEMS (CREATE, UPDATE, DELETE) ----------
+  const openCreateTracked = () => {
+    setEditingTrackedKey(null);
+    setTrackedName('');
+    setTrackedUnit('pack');
+    setTrackedIcon('🛒');
+    setModal('addTracked');
+  };
+
+  const openEditTracked = (cfg: TrackedItemConfig) => {
+    setEditingTrackedKey(cfg.key);
+    setTrackedName(cfg.name);
+    setTrackedUnit(cfg.unit);
+    setTrackedIcon(cfg.icon);
+    setModal('addTracked');
+  };
+
+  const handleSaveTrackedItem = async () => {
     if (!trackedName.trim()) {
       showToast('Masukkan nama barang yang ingin dipantau.');
       return;
     }
-    const key = trackedName.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
-    const newCfg = {
-      key,
-      name: trackedName.trim(),
-      unit: trackedUnit.trim() || 'pcs',
-      icon: trackedIcon || '🛒',
-      autoCalendar: true,
-    };
-    if (isCloudSynced && sb && familyCtx) {
-      await dbAddTrackedConfig(sb, familyCtx.familyId, newCfg);
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        next.trackedConfigs.push(newCfg);
-        return next;
-      });
-    }
-    setTrackedName('');
-    setModal(null);
-    showToast('Barang baru ditambahkan ke pelacak bulanan.');
+    await withSaving(async () => {
+      const key =
+        editingTrackedKey ??
+        trackedName.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const cfg: TrackedItemConfig = {
+        key,
+        name: trackedName.trim(),
+        unit: trackedUnit.trim() || 'pcs',
+        icon: trackedIcon || '🛒',
+        autoCalendar: true,
+      };
+      if (isCloudSynced && sb && familyCtx) {
+        if (editingTrackedKey) await dbUpdateTrackedConfig(sb, familyCtx.familyId, cfg);
+        else await dbAddTrackedConfig(sb, familyCtx.familyId, cfg);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          const idx = next.trackedConfigs.findIndex((c) => c.key === key);
+          if (idx >= 0) next.trackedConfigs[idx] = cfg;
+          else next.trackedConfigs.push(cfg);
+          return next;
+        });
+      }
+      setEditingTrackedKey(null);
+      setTrackedName('');
+      setModal(null);
+      showToast(editingTrackedKey ? 'Barang diperbarui.' : 'Barang ditambahkan ke pelacak.');
+    });
   };
 
-  const handleAddEvent = async () => {
+  const handleDeleteTracked = async (cfg: TrackedItemConfig) => {
+    await withSaving(async () => {
+      if (isCloudSynced && sb && familyCtx) {
+        await dbDeleteTrackedConfig(sb, familyCtx.familyId, cfg.key);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.trackedConfigs = next.trackedConfigs.filter((c) => c.key !== cfg.key);
+          return next;
+        });
+      }
+      showToast(`${cfg.name} dihapus dari pelacak.`);
+    });
+  };
+
+  // ---------- CALENDAR EVENTS (CREATE, UPDATE, DELETE + REPEAT) ----------
+  const openCreateEvent = () => {
+    setEditingEventId(null);
+    setEventDate(todayStr);
+    setEventTitle('');
+    setEventRepeat('none');
+    setModal('addEvent');
+  };
+
+  const openEditEvent = (ev: CalendarEvent) => {
+    setEditingEventId(ev.id);
+    setEventDate(ev.date);
+    setEventTitle(ev.title);
+    setEventRepeat(ev.repeat || 'none');
+    setModal('addEvent');
+  };
+
+  const handleSaveEvent = async () => {
     if (!eventTitle.trim()) {
       showToast('Masukkan judul agenda keluarga.');
       return;
     }
-    if (isCloudSynced && sb && familyCtx) {
-      await dbAddCalendarEvent(sb, familyCtx.familyId, {
+    await withSaving(async () => {
+      const payload: Omit<CalendarEvent, 'id'> = {
         date: eventDate,
         title: eventTitle.trim(),
         tag: 'Keluarga',
         color: 'pill-indigo',
         autoGenerated: false,
-      });
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        next.calendarEvents.unshift({
-          id: 'c_' + Date.now(),
-          date: eventDate,
-          title: eventTitle.trim(),
-          tag: 'Keluarga',
-          color: 'pill-indigo',
-          autoGenerated: false,
+        repeat: eventRepeat,
+      };
+      if (isCloudSynced && sb && familyCtx) {
+        if (editingEventId) await dbUpdateCalendarEvent(sb, editingEventId, payload);
+        else await dbAddCalendarEvent(sb, familyCtx.familyId, payload);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          if (editingEventId) {
+            const idx = next.calendarEvents.findIndex((e) => e.id === editingEventId);
+            if (idx >= 0) next.calendarEvents[idx] = { ...next.calendarEvents[idx], ...payload };
+          } else {
+            next.calendarEvents.unshift({ id: 'c_' + Date.now(), ...payload });
+          }
+          return next;
         });
-        return next;
-      });
-    }
-    setEventTitle('');
-    setModal(null);
-    showToast('Agenda ditambahkan ke Kalender Keluarga.');
+      }
+      setEditingEventId(null);
+      setEventTitle('');
+      setEventRepeat('none');
+      setModal(null);
+      showToast(editingEventId ? 'Agenda diperbarui.' : 'Agenda disimpan ke Kalender.');
+    });
   };
 
+  const handleDeleteEvent = async (ev: CalendarEvent) => {
+    await withSaving(async () => {
+      if (isCloudSynced && sb) {
+        await dbDeleteCalendarEvent(sb, ev.id);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.calendarEvents = next.calendarEvents.filter((e) => e.id !== ev.id);
+          return next;
+        });
+      }
+      showToast('Agenda dihapus dari Kalender.');
+    });
+  };
+
+  // ---------- TRANSFER ----------
   const handleExecuteTransfer = async () => {
     const amt = parseInt(transferAmount.replace(/\D/g, ''), 10);
     const fromId = transferFrom || state.wallets[0]?.id;
@@ -479,98 +727,140 @@ export default function App() {
       return;
     }
 
-    if (isCloudSynced && sb && userId && familyCtx) {
-      await dbAddTransactionAndUpdateWallets(
-        sb,
-        familyCtx.familyId,
-        userId,
-        {
-          title: `Transfer ke ${toW.name}`,
-          category: 'Transfer',
-          type: 'transfer',
-          amount: amt,
-          walletId: fromW.id,
-          toWalletId: toW.id,
-          date: todayStr,
-          by: currentActorName,
-          source: 'Manual',
-          merchant: 'Internal',
-        },
-        [
-          { id: fromW.id, newBalance: fromW.balance - amt },
-          { id: toW.id, newBalance: toW.balance + amt },
-        ]
-      );
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        const f = next.wallets.find((w) => w.id === fromId);
-        const t = next.wallets.find((w) => w.id === toId);
-        if (f && t) {
-          f.balance -= amt;
-          t.balance += amt;
-        }
-        next.transactions.unshift({
-          id: 't_' + Date.now(),
-          title: `Transfer ke ${toW.name}`,
-          category: 'Transfer',
-          type: 'transfer',
-          amount: amt,
-          walletId: fromW.id,
-          toWalletId: toW.id,
-          date: todayStr,
-          by: currentActorName,
-          source: 'Manual',
-          merchant: 'Internal',
+    await withSaving(async () => {
+      if (isCloudSynced && sb && userId && familyCtx) {
+        await dbAddTransactionAndUpdateWallets(
+          sb,
+          familyCtx.familyId,
+          userId,
+          {
+            title: `Transfer ke ${toW.name}`,
+            category: 'Transfer',
+            type: 'transfer',
+            amount: amt,
+            walletId: fromW.id,
+            toWalletId: toW.id,
+            date: todayStr,
+            by: currentActorName,
+            source: 'Manual',
+            merchant: 'Internal',
+          },
+          [
+            { id: fromW.id, newBalance: fromW.balance - amt },
+            { id: toW.id, newBalance: toW.balance + amt },
+          ]
+        );
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          const f = next.wallets.find((w) => w.id === fromId);
+          const t = next.wallets.find((w) => w.id === toId);
+          if (f && t) {
+            f.balance -= amt;
+            t.balance += amt;
+          }
+          next.transactions.unshift({
+            id: 't_' + Date.now(),
+            title: `Transfer ke ${toW.name}`,
+            category: 'Transfer',
+            type: 'transfer',
+            amount: amt,
+            walletId: fromW.id,
+            toWalletId: toW.id,
+            date: todayStr,
+            by: currentActorName,
+            source: 'Manual',
+            merchant: 'Internal',
+          });
+          return next;
         });
-        return next;
-      });
-    }
-    setModal(null);
-    showToast('Transfer berhasil (tidak menambah total pengeluaran).');
+      }
+      setModal(null);
+      showToast('Transfer berhasil (tidak menambah total pengeluaran).');
+    });
   };
 
+  // ---------- WALLETS & CATEGORIES (CREATE, UPDATE, DELETE) ----------
   const handleAddWallet = async (wallet: Omit<Wallet, 'id'>) => {
-    if (isCloudSynced && sb && familyCtx) {
-      await dbAddWallet(sb, familyCtx.familyId, wallet);
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        next.wallets.push({ id: 'w_' + Date.now(), ...wallet });
-        return next;
-      });
-    }
-    showToast(`Rekening ${wallet.name} berhasil ditambahkan.`);
+    await withSaving(async () => {
+      if (isCloudSynced && sb && familyCtx) {
+        await dbAddWallet(sb, familyCtx.familyId, wallet);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.wallets.push({ id: 'w_' + Date.now(), ...wallet });
+          return next;
+        });
+      }
+      showToast(`Rekening ${wallet.name} berhasil ditambahkan.`);
+    });
+  };
+
+  const handleUpdateWallet = async (walletId: string, wallet: Omit<Wallet, 'id'>) => {
+    await withSaving(async () => {
+      if (isCloudSynced && sb) {
+        await dbUpdateWallet(sb, walletId, wallet);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          const idx = next.wallets.findIndex((w) => w.id === walletId);
+          if (idx >= 0) next.wallets[idx] = { id: walletId, ...wallet };
+          return next;
+        });
+      }
+      showToast(`Rekening ${wallet.name} diperbarui.`);
+    });
+  };
+
+  const handleDeleteWallet = async (wallet: Wallet) => {
+    await withSaving(async () => {
+      if (isCloudSynced && sb) {
+        await dbDeleteWallet(sb, wallet.id);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.wallets = next.wallets.filter((w) => w.id !== wallet.id);
+          return next;
+        });
+      }
+      showToast(`Rekening ${wallet.name} dihapus.`);
+    });
   };
 
   const handleAddCategory = async (category: string) => {
-    if (isCloudSynced && sb && familyCtx) {
-      await dbAddCategory(sb, familyCtx.familyId, category);
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        next.categories.push(category);
-        return next;
-      });
-    }
-    showToast(`Kategori "${category}" ditambahkan & siap dipakai AI.`);
+    await withSaving(async () => {
+      if (isCloudSynced && sb && familyCtx) {
+        await dbAddCategory(sb, familyCtx.familyId, category);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.categories.push(category);
+          return next;
+        });
+      }
+      showToast(`Kategori "${category}" ditambahkan.`);
+    });
   };
 
   const handleRemoveCategory = async (category: string) => {
-    if (isCloudSynced && sb && familyCtx) {
-      await dbDeleteCategory(sb, familyCtx.familyId, category);
-      await syncFromCloud();
-    } else {
-      setState((prev) => {
-        const next = structuredClone(prev);
-        next.categories = next.categories.filter((c) => c !== category);
-        return next;
-      });
-    }
-    showToast(`Kategori "${category}" dihapus.`);
+    await withSaving(async () => {
+      if (isCloudSynced && sb && familyCtx) {
+        await dbDeleteCategory(sb, familyCtx.familyId, category);
+        await syncFromCloud();
+      } else {
+        setState((prev) => {
+          const next = structuredClone(prev);
+          next.categories = next.categories.filter((c) => c !== category);
+          return next;
+        });
+      }
+      showToast(`Kategori "${category}" dihapus.`);
+    });
   };
 
   const handleSaveGroqConfig = (cfg: GroqConfig) => {
@@ -602,14 +892,14 @@ export default function App() {
     setState(INITIAL_STATE);
     setModal(null);
     setSettingsOpen(false);
-    showToast('Data demo lokal dikembalikan ke awal.');
+    showToast('Data lokal dikembalikan ke awal.');
   };
 
   return (
     <div className="desktop-stage">
       <div className="phone-shell">
         <header className="status-bar">
-          <span className="status-time">13:35</span>
+          <span className="status-time">16:47</span>
           <div className="dynamic-island">
             <span
               className="island-dot"
@@ -619,7 +909,7 @@ export default function App() {
               }}
             />
             <span className="island-text">
-              {isCloudSynced ? 'Cloud Sync' : 'Mode Lokal'}
+              {isSaving ? 'Menyimpan...' : isCloudSynced ? 'Cloud Sync' : 'Mode Lokal'}
             </span>
           </div>
           <div className="status-icons">
@@ -645,7 +935,10 @@ export default function App() {
               <span className="family-label">
                 {currentActorName} • {currentRoleLabel}
               </span>
-              <h1 className="family-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <h1
+                className="family-name"
+                style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              >
                 {familyCtx?.familyName ?? 'Nurkamiden'} <ChevronDown size={14} />
               </h1>
             </div>
@@ -655,11 +948,11 @@ export default function App() {
               <span
                 className="island-dot"
                 style={{
-                  background: isCloudSynced ? '#10b981' : '#f59e0b',
+                  background: isSaving ? '#6366f1' : isCloudSynced ? '#10b981' : '#f59e0b',
                   boxShadow: 'none',
                 }}
               />
-              {isCloudSynced ? 'Sync' : sb ? 'Login' : 'Lokal'}
+              {isSaving ? 'Proses...' : isCloudSynced ? 'Sync' : sb ? 'Login' : 'Lokal'}
             </span>
             <button
               className="icon-pill"
@@ -700,11 +993,12 @@ export default function App() {
                 setTransferTo(state.wallets[1]?.id ?? '');
                 setModal('transfer');
               }}
-              onOpenManualTx={() => {
-                setManualWallet(state.wallets[0]?.id ?? '');
-                setModal('manualTx');
-              }}
-              onOpenBudgetModal={() => setModal('budget')}
+              onOpenManualTx={openCreateManualTx}
+              onEditTransaction={openEditTransaction}
+              onDeleteTransaction={handleDeleteTransaction}
+              onOpenBudgetModal={openCreateBudget}
+              onEditBudget={openEditBudget}
+              onDeleteBudget={handleDeleteBudget}
               onOpenAI={() => setAiOpen(true)}
             />
           )}
@@ -712,14 +1006,18 @@ export default function App() {
             <TrackedItemsView
               state={state}
               canEdit={true}
-              onOpenAddTracked={() => setModal('addTracked')}
+              onOpenAddTracked={openCreateTracked}
+              onEditTracked={openEditTracked}
+              onDeleteTracked={handleDeleteTracked}
             />
           )}
           {activeTab === 'calendar' && (
             <CalendarView
               state={state}
               canEdit={true}
-              onOpenAddEvent={() => setModal('addEvent')}
+              onOpenAddEvent={openCreateEvent}
+              onEditEvent={openEditEvent}
+              onDeleteEvent={handleDeleteEvent}
             />
           )}
         </main>
@@ -769,6 +1067,7 @@ export default function App() {
 
         <AISmartSheet
           isOpen={aiOpen}
+          isSaving={isSaving}
           wallets={state.wallets}
           categories={state.categories}
           trackedConfigs={state.trackedConfigs}
@@ -783,10 +1082,13 @@ export default function App() {
           wallets={state.wallets}
           categories={state.categories}
           canAdmin={true}
+          isSaving={isSaving}
           groqConfig={groqConfig}
           isCloudSynced={isCloudSynced}
           onClose={() => setSettingsOpen(false)}
           onAddWallet={handleAddWallet}
+          onUpdateWallet={handleUpdateWallet}
+          onDeleteWallet={handleDeleteWallet}
           onAddCategory={handleAddCategory}
           onRemoveCategory={handleRemoveCategory}
           onSaveGroqConfig={handleSaveGroqConfig}
@@ -817,7 +1119,9 @@ export default function App() {
                   <div className="sheet-header">
                     <div className="sheet-title-wrap">
                       <span className="ai-badge-pill">Form Manual</span>
-                      <h2>Catat Pemasukan / Pengeluaran</h2>
+                      <h2>
+                        {editingTx ? 'Edit Transaksi' : 'Catat Pemasukan / Pengeluaran'}
+                      </h2>
                     </div>
                     <button className="close-btn" onClick={() => setModal(null)}>
                       ✕
@@ -927,8 +1231,13 @@ export default function App() {
                     className="btn-primary-gradient"
                     style={{ width: '100%', justifyContent: 'center' }}
                     onClick={handleSaveManualTx}
+                    disabled={isSaving}
                   >
-                    Simpan Transaksi
+                    {isSaving
+                      ? 'Menyimpan...'
+                      : editingTx
+                      ? 'Simpan Perubahan'
+                      : 'Simpan Transaksi'}
                   </button>
                 </>
               )}
@@ -938,7 +1247,7 @@ export default function App() {
                   <div className="sheet-header">
                     <div className="sheet-title-wrap">
                       <span className="ai-badge-pill">Perencanaan</span>
-                      <h2>Atur Batas Budget Bulanan</h2>
+                      <h2>{editingBudgetId ? 'Edit Budget' : 'Atur Batas Budget Bulanan'}</h2>
                     </div>
                     <button className="close-btn" onClick={() => setModal(null)}>
                       ✕
@@ -975,8 +1284,9 @@ export default function App() {
                     className="btn-primary-gradient"
                     style={{ width: '100%', justifyContent: 'center' }}
                     onClick={handleSaveBudget}
+                    disabled={isSaving}
                   >
-                    Simpan Budget
+                    {isSaving ? 'Menyimpan...' : 'Simpan Budget'}
                   </button>
                 </>
               )}
@@ -986,7 +1296,9 @@ export default function App() {
                   <div className="sheet-header">
                     <div className="sheet-title-wrap">
                       <span className="ai-badge-pill">Pelacak Bulanan</span>
-                      <h2>Tambah Barang Penting</h2>
+                      <h2>
+                        {editingTrackedKey ? 'Edit Barang Penting' : 'Tambah Barang Penting'}
+                      </h2>
                     </div>
                     <button className="close-btn" onClick={() => setModal(null)}>
                       ✕
@@ -1031,9 +1343,14 @@ export default function App() {
                   <button
                     className="btn-primary-gradient"
                     style={{ width: '100%', justifyContent: 'center' }}
-                    onClick={handleAddTrackedItem}
+                    onClick={handleSaveTrackedItem}
+                    disabled={isSaving}
                   >
-                    + Tambahkan ke Pelacak
+                    {isSaving
+                      ? 'Menyimpan...'
+                      : editingTrackedKey
+                      ? 'Simpan Perubahan'
+                      : '+ Tambahkan ke Pelacak'}
                   </button>
                 </>
               )}
@@ -1043,7 +1360,7 @@ export default function App() {
                   <div className="sheet-header">
                     <div className="sheet-title-wrap">
                       <span className="ai-badge-pill">Kalender Keluarga</span>
-                      <h2>Tambah Agenda Manual</h2>
+                      <h2>{editingEventId ? 'Edit Agenda' : 'Tambah Agenda Manual'}</h2>
                     </div>
                     <button className="close-btn" onClick={() => setModal(null)}>
                       ✕
@@ -1051,21 +1368,36 @@ export default function App() {
                   </div>
                   <div className="draft-card">
                     <div className="form-stack">
-                      <div className="form-field">
-                        <label className="form-label">Tanggal</label>
-                        <input
-                          type="date"
-                          className="form-input"
-                          value={eventDate}
-                          onChange={(e) => setEventDate(e.target.value)}
-                        />
+                      <div className="form-row-2">
+                        <div className="form-field">
+                          <label className="form-label">Tanggal</label>
+                          <input
+                            type="date"
+                            className="form-input"
+                            value={eventDate}
+                            onChange={(e) => setEventDate(e.target.value)}
+                          />
+                        </div>
+                        <div className="form-field">
+                          <label className="form-label">Diulang Setiap</label>
+                          <select
+                            className="form-select"
+                            value={eventRepeat}
+                            onChange={(e) => setEventRepeat(e.target.value as RepeatInterval)}
+                          >
+                            <option value="none">Sekali saja</option>
+                            <option value="monthly">1 Bulan</option>
+                            <option value="quarterly">3 Bulan</option>
+                            <option value="yearly">1 Tahun</option>
+                          </select>
+                        </div>
                       </div>
                       <div className="form-field">
                         <label className="form-label">Agenda</label>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="Misal: Imunisasi / Bayar Wifi"
+                          placeholder="Misal: Imunisasi / Bayar Wifi / Pajak"
                           value={eventTitle}
                           onChange={(e) => setEventTitle(e.target.value)}
                         />
@@ -1075,9 +1407,14 @@ export default function App() {
                   <button
                     className="btn-primary-gradient"
                     style={{ width: '100%', justifyContent: 'center' }}
-                    onClick={handleAddEvent}
+                    onClick={handleSaveEvent}
+                    disabled={isSaving}
                   >
-                    Simpan ke Kalender
+                    {isSaving
+                      ? 'Menyimpan...'
+                      : editingEventId
+                      ? 'Simpan Perubahan'
+                      : 'Simpan ke Kalender'}
                   </button>
                 </>
               )}
@@ -1143,8 +1480,9 @@ export default function App() {
                     className="btn-primary-gradient"
                     style={{ width: '100%', justifyContent: 'center' }}
                     onClick={handleExecuteTransfer}
+                    disabled={isSaving}
                   >
-                    Konfirmasi Transfer
+                    {isSaving ? 'Memproses...' : 'Konfirmasi Transfer'}
                   </button>
                 </>
               )}

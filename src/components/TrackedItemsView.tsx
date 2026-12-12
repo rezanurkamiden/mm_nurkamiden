@@ -1,17 +1,22 @@
 import React from 'react';
-import { FamilyHubState } from '../types/familyHub';
+import { Pencil, Trash2 } from 'lucide-react';
+import { FamilyHubState, TrackedItemConfig } from '../types/familyHub';
 import { formatRpPlain } from '../utils/format';
 
 interface TrackedItemsViewProps {
   state: FamilyHubState;
   canEdit: boolean;
   onOpenAddTracked: () => void;
+  onEditTracked: (cfg: TrackedItemConfig) => void;
+  onDeleteTracked: (cfg: TrackedItemConfig) => void;
 }
 
 export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
   state,
   canEdit,
   onOpenAddTracked,
+  onEditTracked,
+  onDeleteTracked,
 }) => {
   const currentMonth = new Date().toISOString().slice(0, 7);
 
@@ -70,7 +75,29 @@ export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
             <span>
               {item.icon} {item.name}
             </span>
-            {item.autoCalendar && <span className="pill pill-cyan">Auto Kalender</span>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {item.autoCalendar && <span className="pill pill-cyan">Auto Kalender</span>}
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEditTracked(item)}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                    aria-label={`Edit ${item.name}`}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTracked(item)}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer' }}
+                    aria-label={`Hapus ${item.name}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div
             style={{

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Calendar, Eye, EyeOff } from 'lucide-react';
 import { FamilyHubState, TabId } from '../types/familyHub';
 import { formatRp, formatRpPlain } from '../utils/format';
 
@@ -7,7 +7,6 @@ interface HomeViewProps {
   state: FamilyHubState;
   hideBalance: boolean;
   onToggleBalance: () => void;
-  onOpenAI: () => void;
   onSwitchTab: (tab: TabId) => void;
 }
 
@@ -15,7 +14,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   state,
   hideBalance,
   onToggleBalance,
-  onOpenAI,
   onSwitchTab,
 }) => {
   const liquidBalance = state.wallets
@@ -57,14 +55,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const getWalletName = (id: string) =>
     state.wallets.find((w) => w.id === id)?.name ?? 'Wallet';
 
+  const todayLabel = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
   return (
     <>
-      <div className="quick-ai-bar" onClick={onOpenAI} role="button" tabIndex={0}>
-        <div className="quick-ai-spark">
-          <Sparkles size={16} />
+      <div
+        className="quick-ai-bar"
+        onClick={() => onSwitchTab('calendar')}
+        role="button"
+        tabIndex={0}
+        style={{ justifyContent: 'space-between', padding: '10px 14px' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="quick-ai-spark" style={{ background: 'rgba(79, 70, 229, 0.12)', color: 'var(--accent-indigo)' }}>
+            <Calendar size={16} />
+          </div>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+            {todayLabel}
+          </span>
         </div>
-        <span className="quick-ai-text">Catat pengeluaran (misal: beli susu &amp; aqua)...</span>
-        <span className="quick-ai-tag">Groq AI</span>
+        <span className="quick-ai-tag">Hari Ini</span>
       </div>
 
       <section className="hero-card">

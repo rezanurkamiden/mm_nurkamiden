@@ -988,7 +988,6 @@ export default function App() {
               state={state}
               hideBalance={hideBalance}
               onToggleBalance={() => setHideBalance((v) => !v)}
-              onOpenAI={() => setAiOpen(true)}
               onSwitchTab={setActiveTab}
             />
           )}

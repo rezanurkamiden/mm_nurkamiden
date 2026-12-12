@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
-import { AIDraft, TrackedItemConfig, Wallet } from '../types/familyHub';
+import { AIDraft, ExpensePreset, TrackedItemConfig, Wallet } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { formatRpPlain } from '../utils/format';
 
@@ -10,30 +10,12 @@ interface AISmartSheetProps {
   wallets: Wallet[];
   categories: string[];
   trackedConfigs: TrackedItemConfig[];
+  presets: ExpensePreset[];
   groqConfig: GroqConfig;
   onClose: () => void;
   onConfirm: (draft: AIDraft) => void;
   onToast: (msg: string) => void;
 }
-
-const EXPENSE_PRESETS = [
-  {
-    label: '🍼 Beli susu 85rb & pampers 120rb (Indomaret)',
-    text: 'Catat beli susu anak 85 ribu dan pampers 120 ribu di Indomaret.',
-  },
-  {
-    label: '💧 Beli 2 galon Aqua 42rb pakai tunai',
-    text: 'Beli 2 galon Aqua 42 ribu pakai tunai.',
-  },
-  {
-    label: '⚡ Isi token listrik 200rb pakai BCA',
-    text: 'Isi token listrik 200 ribu pakai BCA.',
-  },
-  {
-    label: '🍽️ Makan siang keluarga 150rb pakai Mandiri',
-    text: 'Makan siang keluarga 150 ribu pakai Mandiri.',
-  },
-];
 
 export const AISmartSheet: React.FC<AISmartSheetProps> = ({
   isOpen,
@@ -41,6 +23,7 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
   wallets,
   categories,
   trackedConfigs,
+  presets,
   groqConfig,
   onClose,
   onConfirm,
@@ -161,18 +144,24 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
               </div>
 
               <div className="preset-section">
-                <span className="preset-label">Contoh pengeluaran harian:</span>
-                <div className="preset-chips">
-                  {EXPENSE_PRESETS.map((p) => (
-                    <button
-                      key={p.label}
-                      className="preset-chip"
-                      onClick={() => setPrompt(p.text)}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
+                <span className="preset-label">Contoh pengeluaran harian (atur di ⚙️):</span>
+                {presets.length > 0 ? (
+                  <div className="preset-chips">
+                    {presets.map((p) => (
+                      <button
+                        key={p.id}
+                        className="preset-chip"
+                        onClick={() => setPrompt(p.text)}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="sub-metric">
+                    Belum ada contoh kalimat. Tambahkan di menu ⚙️ Pengaturan.
+                  </p>
+                )}
               </div>
             </div>
           ) : (

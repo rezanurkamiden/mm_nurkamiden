@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { Wallet } from '../types/familyHub';
+import { ExpensePreset, Wallet } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { getSupabaseConfig } from '../services/supabaseClient';
 import { formatRpPlain } from '../utils/format';
@@ -9,6 +9,7 @@ interface SettingsSheetProps {
   isOpen: boolean;
   wallets: Wallet[];
   categories: string[];
+  presets: ExpensePreset[];
   canAdmin: boolean;
   isSaving: boolean;
   groqConfig: GroqConfig;
@@ -19,6 +20,7 @@ interface SettingsSheetProps {
   onDeleteWallet: (wallet: Wallet) => Promise<void>;
   onAddCategory: (category: string) => Promise<void>;
   onRemoveCategory: (category: string) => Promise<void>;
+  onSavePresets: (presets: ExpensePreset[]) => void;
   onSaveGroqConfig: (cfg: GroqConfig) => void;
   onSaveSupabaseConfig: (url: string, anonKey: string) => void;
   onResetDemo: () => void;
@@ -29,6 +31,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   isOpen,
   wallets,
   categories,
+  presets,
   canAdmin,
   isSaving,
   groqConfig,
@@ -39,6 +42,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onDeleteWallet,
   onAddCategory,
   onRemoveCategory,
+  onSavePresets,
   onSaveGroqConfig,
   onSaveSupabaseConfig,
   onResetDemo,
@@ -52,6 +56,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [type, setType] = useState<Wallet['type']>('Bank');
   const [balance, setBalance] = useState('');
   const [newCategory, setNewCategory] = useState('');
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [presetLabel, setPresetLabel] = useState('');
+  const [presetText, setPresetText] = useState('');
   const [endpointUrl, setEndpointUrl] = useState(groqConfig.endpointUrl);
   const [apiKey, setApiKey] = useState(groqConfig.apiKey);
   const [testStatus, setTestStatus] = useState<string | null>(null);
@@ -136,6 +143,39 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setNewCategory('');
   };
 
+  const handleSavePreset = () => {
+    if (!presetText.trim()) {
+      onToast('Masukkan kalimat contoh pengeluaran.');
+      return;
+    }
+    const label = presetLabel.trim() || presetText.trim().slice(0, 36);
+    if (editingPresetId) {
+      onSavePresets(
+        presets.map((p) =>
+          p.id === editingPresetId ? { ...p, label, text: presetText.trim() } : p
+        )
+      );
+      setEditingPresetId(null);
+    } else {
+      onSavePresets([
+        ...presets,
+        { id: 'p_' + Date.now(), label, text: presetText.trim() },
+      ]);
+    }
+    setPresetLabel('');
+    setPresetText('');
+  };
+
+  const handleStartEditPreset = (p: ExpensePreset) => {
+    setEditingPresetId(p.id);
+    setPresetLabel(p.label);
+    setPresetText(p.text);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    onSavePresets(presets.filter((p) => p.id !== id));
+  };
+
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
@@ -194,6 +234,90 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </span>
               ))}
             </div>
+          </div>
+
+          {/* Contoh Kalimat Pengeluaran Harian (AI) */}
+          <div className="draft-card">
+            <div className="card-kicker">
+              <span>
+                {editingPresetId ? '✏️ Edit Contoh Kalimat' : '💬 Contoh Kalimat Pengeluaran (AI)'}
+              </span>
+              <span className="pill pill-indigo">{presets.length} Contoh</span>
+            </div>
+            <div className="form-stack">
+              <div className="form-field">
+                <label className="form-label">Judul Tombol (opsional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Misal: 🍼 Beli susu & pampers"
+                  value={presetLabel}
+                  onChange={(e) => setPresetLabel(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Kalimat Lengkap yang Diketik ke AI</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Misal: Beli susu 85rb dan pampers 120rb pakai BCA"
+                  value={presetText}
+                  onChange={(e) => setPresetText(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {editingPresetId && (
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      setEditingPresetId(null);
+                      setPresetLabel('');
+                      setPresetText('');
+                    }}
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  className="btn-primary-gradient"
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={handleSavePreset}
+                >
+                  {editingPresetId ? 'Simpan Perubahan' : '+ Tambah Contoh'}
+                </button>
+              </div>
+            </div>
+
+            {presets.length > 0 && (
+              <div className="list-stack" style={{ marginTop: 12 }}>
+                {presets.map((p) => (
+                  <div className="list-row" key={p.id} style={{ padding: '6px 0' }}>
+                    <div className="row-main">
+                      <div className="row-title">{p.label}</div>
+                      <div className="row-sub">{p.text}</div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditPreset(p)}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                        aria-label="Edit contoh"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePreset(p.id)}
+                        style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer' }}
+                        aria-label="Hapus contoh"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Tambah / Edit Rekening / Wallet */}

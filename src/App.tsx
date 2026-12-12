@@ -14,6 +14,7 @@ import {
   AIDraft,
   BudgetItem,
   CalendarEvent,
+  ExpensePreset,
   FamilyHubState,
   RepeatInterval,
   TabId,
@@ -64,6 +65,25 @@ type ModalType =
 
 const GROQ_CFG_KEY = 'family_hub_groq_cfg_v1';
 const SUPABASE_CFG_KEY = 'family_hub_supabase_cfg_v1';
+const PRESETS_KEY = 'family_hub_presets_v1';
+
+const DEFAULT_PRESETS: ExpensePreset[] = [
+  {
+    id: 'p1',
+    label: '🍼 Susu 85rb & pampers 120rb',
+    text: 'Beli susu anak 85 ribu dan pampers 120 ribu di Indomaret.',
+  },
+  {
+    id: 'p2',
+    label: '💧 Beli 2 galon Aqua 42rb',
+    text: 'Beli 2 galon Aqua 42 ribu pakai tunai.',
+  },
+  {
+    id: 'p3',
+    label: '⚡ Token listrik 200rb',
+    text: 'Isi token listrik 200 ribu pakai BCA.',
+  },
+];
 
 export default function App() {
   const [state, setState] = useState<FamilyHubState>(() => loadState());
@@ -100,6 +120,21 @@ export default function App() {
       return { endpointUrl: defaultEndpoint, apiKey: '' };
     }
   });
+
+  const [presets, setPresets] = useState<ExpensePreset[]>(() => {
+    try {
+      const raw = localStorage.getItem(PRESETS_KEY);
+      return raw ? (JSON.parse(raw) as ExpensePreset[]) : DEFAULT_PRESETS;
+    } catch {
+      return DEFAULT_PRESETS;
+    }
+  });
+
+  const handleSavePresets = (nextPresets: ExpensePreset[]) => {
+    setPresets(nextPresets);
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(nextPresets));
+    showToast('Contoh kalimat pengeluaran diperbarui.');
+  };
 
   // Transfer form
   const [transferFrom, setTransferFrom] = useState('');
@@ -1079,6 +1114,7 @@ export default function App() {
           wallets={state.wallets}
           categories={state.categories}
           trackedConfigs={state.trackedConfigs}
+          presets={presets}
           groqConfig={groqConfig}
           onClose={() => setAiOpen(false)}
           onConfirm={handleConfirmAIDraft}
@@ -1089,6 +1125,7 @@ export default function App() {
           isOpen={settingsOpen}
           wallets={state.wallets}
           categories={state.categories}
+          presets={presets}
           canAdmin={true}
           isSaving={isSaving}
           groqConfig={groqConfig}
@@ -1099,6 +1136,7 @@ export default function App() {
           onDeleteWallet={handleDeleteWallet}
           onAddCategory={handleAddCategory}
           onRemoveCategory={handleRemoveCategory}
+          onSavePresets={handleSavePresets}
           onSaveGroqConfig={handleSaveGroqConfig}
           onSaveSupabaseConfig={handleSaveSupabaseConfig}
           onResetDemo={handleResetDemo}

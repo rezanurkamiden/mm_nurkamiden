@@ -87,6 +87,12 @@ export interface AIDraft {
   fallbackReason?: string;
 }
 
+export interface ExpensePreset {
+  id: string;
+  label: string;
+  text: string;
+}
+
 export interface FamilyHubState {
   currentUserId: string;
   members: FamilyMember[];

@@ -31,7 +31,7 @@ import { AISmartSheet } from './components/AISmartSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { AuthSheet } from './components/AuthSheet';
 import { GroqConfig } from './services/aiParser';
-import { getSupabaseClient } from './services/supabaseClient';
+import { getSupabaseClient, getSupabaseConfig } from './services/supabaseClient';
 import {
   dbAddCalendarEvent,
   dbAddCategory,
@@ -84,11 +84,20 @@ export default function App() {
   const [familyCtx, setFamilyCtx] = useState<FamilyContext | null>(null);
 
   const [groqConfig, setGroqConfig] = useState<GroqConfig>(() => {
+    const sbUrl = getSupabaseConfig().url;
+    const defaultEndpoint = sbUrl ? `${sbUrl.replace(/\/$/, '')}/functions/v1/parse-expense` : '';
     try {
       const raw = localStorage.getItem(GROQ_CFG_KEY);
-      return raw ? (JSON.parse(raw) as GroqConfig) : { endpointUrl: '', apiKey: '' };
+      if (raw) {
+        const parsed = JSON.parse(raw) as GroqConfig;
+        return {
+          endpointUrl: parsed.endpointUrl || defaultEndpoint,
+          apiKey: parsed.apiKey || '',
+        };
+      }
+      return { endpointUrl: defaultEndpoint, apiKey: '' };
     } catch {
-      return { endpointUrl: '', apiKey: '' };
+      return { endpointUrl: defaultEndpoint, apiKey: '' };
     }
   });
 

@@ -37,9 +37,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   onDeleteBudget,
   onOpenAI,
 }) => {
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const [filterMonth, setFilterMonth] = useState(currentMonth);
-  const [filterDate, setFilterDate] = useState('');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const currentMonth = todayStr.slice(0, 7);
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);
   const [filterCategory, setFilterCategory] = useState('ALL');
 
   const getWalletName = (id: string) =>
@@ -55,18 +56,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       )
       .reduce((acc, t) => acc + t.amount, 0);
 
-  // Kumpulkan daftar bulan & kategori untuk dropdown filter
-  const availableMonths = Array.from(
-    new Set([currentMonth, ...state.transactions.map((t) => t.date.slice(0, 7))])
-  ).sort((a, b) => b.localeCompare(a));
-
   const filterCategories = Array.from(
     new Set(['Income', 'Transfer', ...state.categories, ...state.transactions.map((t) => t.category)])
   );
 
   const filteredTx = state.transactions.filter((tx) => {
-    if (filterDate && tx.date !== filterDate) return false;
-    if (!filterDate && filterMonth !== 'ALL' && !tx.date.startsWith(filterMonth)) return false;
+    if (startDate && tx.date < startDate) return false;
+    if (endDate && tx.date > endDate) return false;
     if (filterCategory !== 'ALL' && tx.category !== filterCategory) return false;
     return true;
   });
@@ -204,32 +200,23 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="bento-card" style={{ padding: 12 }}>
         <div className="form-row-2" style={{ marginBottom: 8 }}>
           <div className="form-field">
-            <label className="form-label">Bulan</label>
-            <select
-              className="form-select"
-              style={{ padding: '7px 10px', fontSize: 12 }}
-              value={filterMonth}
-              onChange={(e) => {
-                setFilterMonth(e.target.value);
-                setFilterDate('');
-              }}
-            >
-              <option value="ALL">Semua Bulan</option>
-              {availableMonths.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label className="form-label">Tanggal Spesifik</label>
+            <label className="form-label">Dari Tanggal</label>
             <input
               type="date"
               className="form-input"
-              style={{ padding: '7px 10px', fontSize: 12 }}
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
+              style={{ padding: '7px 8px', fontSize: 13 }}
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-label">Sampai Tanggal</label>
+            <input
+              type="date"
+              className="form-input"
+              style={{ padding: '7px 8px', fontSize: 13 }}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
             />
           </div>
         </div>
@@ -238,7 +225,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <label className="form-label">Kategori</label>
             <select
               className="form-select"
-              style={{ padding: '7px 10px', fontSize: 12 }}
+              style={{ padding: '7px 10px', fontSize: 13 }}
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
             >
@@ -250,18 +237,29 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               ))}
             </select>
           </div>
-          {(filterDate || filterCategory !== 'ALL' || filterMonth !== currentMonth) && (
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '8px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+            onClick={() => {
+              setStartDate(`${currentMonth}-01`);
+              setEndDate(todayStr);
+            }}
+          >
+            Bulan Ini
+          </button>
+          {(startDate !== todayStr || endDate !== todayStr || filterCategory !== 'ALL') && (
             <button
               type="button"
               className="btn-secondary"
-              style={{ padding: '8px 10px', fontSize: 11.5 }}
+              style={{ padding: '8px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
               onClick={() => {
-                setFilterMonth(currentMonth);
-                setFilterDate('');
+                setStartDate(todayStr);
+                setEndDate(todayStr);
                 setFilterCategory('ALL');
               }}
             >
-              Reset
+              Hari Ini
             </button>
           )}
         </div>

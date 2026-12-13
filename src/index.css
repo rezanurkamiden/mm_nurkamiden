@@ -1123,8 +1123,22 @@ body {
 
 .form-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.form-input,
+.form-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .item-edit-card {

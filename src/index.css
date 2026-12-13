@@ -1166,3 +1166,84 @@ body {
   font-size: 11px;
   line-height: 1;
 }
+
+/* Colored Wallet Tiles */
+.wallet-tile-bank {
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
+  color: #fff;
+  border-color: transparent;
+}
+.wallet-tile-ewallet {
+  background: linear-gradient(135deg, #0e7490 0%, #06b6d4 100%);
+  color: #fff;
+  border-color: transparent;
+}
+.wallet-tile-cash {
+  background: linear-gradient(135deg, #047857 0%, #10b981 100%);
+  color: #fff;
+  border-color: transparent;
+}
+.wallet-tile-savings {
+  background: linear-gradient(135deg, #5b21b6 0%, #7c3aed 100%);
+  color: #fff;
+  border-color: transparent;
+}
+
+.wallet-tile-bank .wallet-name,
+.wallet-tile-ewallet .wallet-name,
+.wallet-tile-cash .wallet-name,
+.wallet-tile-savings .wallet-name {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.wallet-tile-bank .wallet-badge,
+.wallet-tile-ewallet .wallet-badge,
+.wallet-tile-cash .wallet-badge,
+.wallet-tile-savings .wallet-badge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* Responsive Transaction Table */
+.tx-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 340px;
+}
+
+.tx-table th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  padding: 0 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tx-table td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.tx-table tr:last-child td {
+  border-bottom: none;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
+}

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { BudgetItem, FamilyHubState, Transaction } from '../types/familyHub';
+import { BudgetItem, FamilyHubState, Transaction, Wallet } from '../types/familyHub';
 import { formatRp, formatRpPlain } from '../utils/format';
 
 interface FinanceViewProps {
@@ -17,6 +17,13 @@ interface FinanceViewProps {
   onOpenAI: () => void;
 }
 
+const getWalletColorClass = (w: Wallet) => {
+  if (w.isSavings || w.type === 'Savings') return 'wallet-tile-savings';
+  if (w.type === 'E-Wallet') return 'wallet-tile-ewallet';
+  if (w.type === 'Cash') return 'wallet-tile-cash';
+  return 'wallet-tile-bank';
+};
+
 export const FinanceView: React.FC<FinanceViewProps> = ({
   state,
   hideBalance,
@@ -30,10 +37,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   onDeleteBudget,
   onOpenAI,
 }) => {
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const [filterMonth, setFilterMonth] = useState(currentMonth);
+  const [filterDate, setFilterDate] = useState('');
+  const [filterCategory, setFilterCategory] = useState('ALL');
+
   const getWalletName = (id: string) =>
     state.wallets.find((w) => w.id === id)?.name ?? 'Wallet';
-
-  const currentMonth = new Date().toISOString().slice(0, 7);
 
   const getSpentForCategory = (category: string) =>
     state.transactions
@@ -44,6 +54,29 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           t.category === category
       )
       .reduce((acc, t) => acc + t.amount, 0);
+
+  // Kumpulkan daftar bulan & kategori untuk dropdown filter
+  const availableMonths = Array.from(
+    new Set([currentMonth, ...state.transactions.map((t) => t.date.slice(0, 7))])
+  ).sort((a, b) => b.localeCompare(a));
+
+  const filterCategories = Array.from(
+    new Set(['Income', 'Transfer', ...state.categories, ...state.transactions.map((t) => t.category)])
+  );
+
+  const filteredTx = state.transactions.filter((tx) => {
+    if (filterDate && tx.date !== filterDate) return false;
+    if (!filterDate && filterMonth !== 'ALL' && !tx.date.startsWith(filterMonth)) return false;
+    if (filterCategory !== 'ALL' && tx.category !== filterCategory) return false;
+    return true;
+  });
+
+  const filteredIncome = filteredTx
+    .filter((t) => t.type === 'income')
+    .reduce((acc, t) => acc + t.amount, 0);
+  const filteredExpense = filteredTx
+    .filter((t) => t.type === 'expense')
+    .reduce((acc, t) => acc + t.amount, 0);
 
   return (
     <>
@@ -59,11 +92,18 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       {state.wallets.length > 0 ? (
         <div className="wallet-carousel">
           {state.wallets.map((w) => (
-            <div className="wallet-tile" key={w.id}>
+            <div className={`wallet-tile ${getWalletColorClass(w)}`} key={w.id}>
               <div className="wallet-tile-top">
                 <span className="wallet-badge">{w.type}</span>
                 {w.isSavings && (
-                  <span className="pill pill-emerald" style={{ fontSize: 9 }}>
+                  <span
+                    className="pill"
+                    style={{
+                      fontSize: 9,
+                      background: 'rgba(255,255,255,0.22)',
+                      color: '#fff',
+                    }}
+                  >
                     Tabungan
                   </span>
                 )}
@@ -159,65 +199,177 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </div>
         )}
       </div>
-      <div className="bento-card">
-        {state.transactions.length > 0 ? (
-          <div className="list-stack">
-            {state.transactions.map((tx) => {
-              const icon = tx.type === 'income' ? '💰' : tx.type === 'transfer' ? '🔁' : '🧾';
-              const sign = tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '-';
-              const cls =
-                tx.type === 'income'
-                  ? 'amount-income'
-                  : tx.type === 'transfer'
-                  ? 'amount-transfer'
-                  : 'amount-expense';
-              return (
-                <div className="list-row" key={tx.id}>
-                  <div className="row-icon">{icon}</div>
-                  <div className="row-main">
-                    <div className="row-title">{tx.title}</div>
-                    <div className="row-sub">
-                      {getWalletName(tx.walletId)} • {tx.by} ({tx.source})
-                    </div>
-                  </div>
-                  <div className="row-right">
-                    <div className={`row-amount ${cls}`}>
-                      {sign}
-                      {formatRpPlain(tx.amount)}
-                    </div>
-                    <div
-                      className="row-sub"
-                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 3 }}
-                    >
-                      <span>{tx.date}</span>
-                      {canEdit && tx.type !== 'transfer' && (
-                        <button
-                          type="button"
-                          onClick={() => onEditTransaction(tx)}
-                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0 }}
-                          aria-label="Edit transaksi"
-                        >
-                          <Pencil size={12} />
-                        </button>
-                      )}
+
+      {/* Filter Bar */}
+      <div className="bento-card" style={{ padding: 12 }}>
+        <div className="form-row-2" style={{ marginBottom: 8 }}>
+          <div className="form-field">
+            <label className="form-label">Bulan</label>
+            <select
+              className="form-select"
+              style={{ padding: '7px 10px', fontSize: 12 }}
+              value={filterMonth}
+              onChange={(e) => {
+                setFilterMonth(e.target.value);
+                setFilterDate('');
+              }}
+            >
+              <option value="ALL">Semua Bulan</option>
+              {availableMonths.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label className="form-label">Tanggal Spesifik</label>
+            <input
+              type="date"
+              className="form-input"
+              style={{ padding: '7px 10px', fontSize: 12 }}
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+            />
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <div className="form-field" style={{ flex: 1 }}>
+            <label className="form-label">Kategori</label>
+            <select
+              className="form-select"
+              style={{ padding: '7px 10px', fontSize: 12 }}
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+            >
+              <option value="ALL">Semua Kategori</option>
+              {filterCategories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          {(filterDate || filterCategory !== 'ALL' || filterMonth !== currentMonth) && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '8px 10px', fontSize: 11.5 }}
+              onClick={() => {
+                setFilterMonth(currentMonth);
+                setFilterDate('');
+                setFilterCategory('ALL');
+              }}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        {/* Ringkasan Filter */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: 11.5,
+            marginTop: 10,
+            paddingTop: 8,
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
+          <span>
+            Masuk: <strong style={{ color: 'var(--accent-emerald)' }}>+{formatRpPlain(filteredIncome)}</strong>
+          </span>
+          <span>
+            Keluar: <strong style={{ color: 'var(--accent-rose)' }}>-{formatRpPlain(filteredExpense)}</strong>
+          </span>
+        </div>
+      </div>
+
+      {/* Tabel Transaksi */}
+      <div className="bento-card" style={{ padding: 12 }}>
+        {filteredTx.length > 0 ? (
+          <div className="tx-table-wrap">
+            <table className="tx-table">
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Keterangan</th>
+                  <th>Wallet</th>
+                  <th style={{ textAlign: 'right' }}>Nominal</th>
+                  {canEdit && <th style={{ textAlign: 'right' }}>Aksi</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTx.map((tx) => {
+                  const sign =
+                    tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄' : '-';
+                  const cls =
+                    tx.type === 'income'
+                      ? 'amount-income'
+                      : tx.type === 'transfer'
+                      ? 'amount-transfer'
+                      : 'amount-expense';
+                  return (
+                    <tr key={tx.id}>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: 11 }}>
+                        {tx.date.slice(5)}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, fontSize: 12 }}>{tx.title}</div>
+                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          {tx.category} • {tx.by}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: 11 }}>{getWalletName(tx.walletId)}</td>
+                      <td
+                        className={cls}
+                        style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}
+                      >
+                        {sign}
+                        {formatRpPlain(tx.amount)}
+                      </td>
                       {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTransaction(tx)}
-                          style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer', padding: 0 }}
-                          aria-label="Hapus transaksi"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {tx.type !== 'transfer' && (
+                            <button
+                              type="button"
+                              onClick={() => onEditTransaction(tx)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: 'var(--text-muted)',
+                                cursor: 'pointer',
+                                marginRight: 6,
+                              }}
+                              aria-label="Edit transaksi"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTransaction(tx)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--accent-rose)',
+                              cursor: 'pointer',
+                            }}
+                            aria-label="Hapus transaksi"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </td>
                       )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         ) : (
-          <p className="sub-metric">Belum ada transaksi tercatat.</p>
+          <p className="sub-metric">Tidak ada transaksi sesuai filter yang dipilih.</p>
         )}
       </div>
     </>

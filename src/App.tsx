@@ -5,6 +5,7 @@ import {
   Home,
   Moon,
   Package,
+  RefreshCw,
   Settings,
   Sparkles,
   Sun,
@@ -96,6 +97,7 @@ export default function App() {
   const [modal, setModal] = useState<ModalType>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Supabase Auth & Realtime state
   const [sbVersion, setSbVersion] = useState(0);
@@ -939,6 +941,24 @@ export default function App() {
     showToast('Data lokal dikembalikan ke awal.');
   };
 
+  const handleManualRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      if (sb && userId) {
+        await syncFromCloud();
+        showToast('Data berhasil disinkronkan dari Cloud.');
+      } else {
+        setState(loadState());
+        showToast('Tampilan data diperbarui.');
+      }
+    } catch {
+      showToast('Gagal memuat ulang data.');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   return (
     <div className="desktop-stage">
       <div className="phone-shell">
@@ -998,6 +1018,15 @@ export default function App() {
               />
               {isSaving ? 'Proses...' : isCloudSynced ? 'Sync' : sb ? 'Login' : 'Lokal'}
             </span>
+            <button
+              className="icon-pill"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              title="Refresh Data"
+              aria-label="Refresh Data"
+            >
+              <RefreshCw size={17} className={isRefreshing ? 'spin-icon' : ''} />
+            </button>
             <button
               className="icon-pill"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}

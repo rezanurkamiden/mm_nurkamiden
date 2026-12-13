@@ -32,6 +32,7 @@ import { CalendarView } from './components/CalendarView';
 import { AISmartSheet } from './components/AISmartSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { AuthSheet } from './components/AuthSheet';
+import { RupiahInput } from './components/RupiahInput';
 import { GroqConfig } from './services/aiParser';
 import { getSupabaseClient, getSupabaseConfig } from './services/supabaseClient';
 import {
@@ -1231,12 +1232,10 @@ export default function App() {
                       <div className="form-row-2">
                         <div className="form-field">
                           <label className="form-label">Nominal (Rp)</label>
-                          <input
-                            type="number"
-                            className="form-input"
-                            placeholder="100000"
+                          <RupiahInput
+                            placeholder="100.000"
                             value={manualAmount}
-                            onChange={(e) => setManualAmount(e.target.value)}
+                            onChangeValue={setManualAmount}
                           />
                         </div>
                         <div className="form-field">
@@ -1346,11 +1345,10 @@ export default function App() {
                       </div>
                       <div className="form-field">
                         <label className="form-label">Batas Bulanan (Rp)</label>
-                        <input
-                          type="number"
-                          className="form-input"
+                        <RupiahInput
+                          placeholder="2.000.000"
                           value={budgetLimit}
-                          onChange={(e) => setBudgetLimit(e.target.value)}
+                          onChangeValue={setBudgetLimit}
                         />
                       </div>
                     </div>
@@ -1542,11 +1540,10 @@ export default function App() {
                       </div>
                       <div className="form-field">
                         <label className="form-label">Nominal Transfer (Rp)</label>
-                        <input
-                          type="number"
-                          className="form-input"
+                        <RupiahInput
+                          placeholder="1.000.000"
                           value={transferAmount}
-                          onChange={(e) => setTransferAmount(e.target.value)}
+                          onChangeValue={setTransferAmount}
                         />
                       </div>
                     </div>

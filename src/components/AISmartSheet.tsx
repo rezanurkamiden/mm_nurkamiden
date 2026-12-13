@@ -3,6 +3,7 @@ import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { AIDraft, ExpensePreset, TrackedItemConfig, Wallet } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { formatRpPlain } from '../utils/format';
+import { RupiahInput } from './RupiahInput';
 
 interface AISmartSheetProps {
   isOpen: boolean;
@@ -247,13 +248,11 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
                         value={it.name}
                         onChange={(e) => updateItem(idx, { name: e.target.value })}
                       />
-                      <input
-                        type="number"
-                        className="form-input"
-                        style={{ width: 100, padding: '8px 10px', textAlign: 'right' }}
+                      <RupiahInput
+                        style={{ width: 110, padding: '8px 10px', textAlign: 'right' }}
                         value={it.amount}
-                        onChange={(e) =>
-                          updateItem(idx, { amount: parseInt(e.target.value || '0', 10) })
+                        onChangeValue={(digits) =>
+                          updateItem(idx, { amount: parseInt(digits || '0', 10) })
                         }
                       />
                       <button

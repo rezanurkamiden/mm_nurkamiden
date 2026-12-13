@@ -4,6 +4,7 @@ import { ExpensePreset, Wallet } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { getSupabaseConfig } from '../services/supabaseClient';
 import { formatRpPlain } from '../utils/format';
+import { RupiahInput } from './RupiahInput';
 
 interface SettingsSheetProps {
   isOpen: boolean;
@@ -355,12 +356,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
                 <div className="form-field">
                   <label className="form-label">Saldo (Rp)</label>
-                  <input
-                    type="number"
-                    className="form-input"
+                  <RupiahInput
                     placeholder="0"
                     value={balance}
-                    onChange={(e) => setBalance(e.target.value)}
+                    onChangeValue={setBalance}
                   />
                 </div>
               </div>

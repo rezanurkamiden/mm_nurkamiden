@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { BudgetItem, FamilyHubState, Transaction, Wallet } from '../types/familyHub';
 import { formatRp, formatRpPlain } from '../utils/format';
 
@@ -39,9 +39,59 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 }) => {
   const todayStr = new Date().toISOString().slice(0, 10);
   const currentMonth = todayStr.slice(0, 7);
+  const [rangeMode, setRangeMode] = useState<'today' | '7d' | 'month' | 'custom'>('today');
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
+  const [showRangePicker, setShowRangePicker] = useState(false);
+  const [pickingStep, setPickingStep] = useState<'start' | 'end'>('start');
+  const [pickerYearMonth, setPickerYearMonth] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
   const [filterCategory, setFilterCategory] = useState('ALL');
+
+  const applyQuickRange = (mode: 'today' | '7d' | 'month') => {
+    setRangeMode(mode);
+    setShowRangePicker(false);
+    if (mode === 'today') {
+      setStartDate(todayStr);
+      setEndDate(todayStr);
+    } else if (mode === '7d') {
+      const d = new Date();
+      d.setDate(d.getDate() - 6);
+      setStartDate(d.toISOString().slice(0, 10));
+      setEndDate(todayStr);
+    } else {
+      setStartDate(`${currentMonth}-01`);
+      setEndDate(todayStr);
+    }
+  };
+
+  const handlePickDay = (dateStr: string) => {
+    setRangeMode('custom');
+    if (pickingStep === 'start') {
+      setStartDate(dateStr);
+      setEndDate(dateStr);
+      setPickingStep('end');
+    } else {
+      if (dateStr < startDate) {
+        setEndDate(startDate);
+        setStartDate(dateStr);
+      } else {
+        setEndDate(dateStr);
+      }
+      setPickingStep('start');
+      setShowRangePicker(false);
+    }
+  };
+
+  const formatShortDate = (dStr: string) => {
+    const [y, m, d] = dStr.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+    });
+  };
 
   const getWalletName = (id: string) =>
     state.wallets.find((w) => w.id === id)?.name ?? 'Wallet';
@@ -196,72 +246,191 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         )}
       </div>
 
-      {/* Filter Bar */}
+      {/* Filter Bar — Date Range & Kategori */}
       <div className="bento-card" style={{ padding: 12 }}>
-        <div className="form-row-2" style={{ marginBottom: 8 }}>
-          <div className="form-field">
-            <label className="form-label">Dari Tanggal</label>
-            <input
-              type="date"
-              className="form-input"
-              style={{ padding: '7px 8px', fontSize: 13 }}
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          </div>
-          <div className="form-field">
-            <label className="form-label">Sampai Tanggal</label>
-            <input
-              type="date"
-              className="form-input"
-              style={{ padding: '7px 8px', fontSize: 13 }}
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <div className="form-field" style={{ flex: 1 }}>
-            <label className="form-label">Kategori</label>
-            <select
-              className="form-select"
-              style={{ padding: '7px 10px', fontSize: 13 }}
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-            >
-              <option value="ALL">Semua Kategori</option>
-              {filterCategories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 8,
+          }}
+        >
+          <span className="form-label" style={{ margin: 0 }}>
+            Rentang Tanggal
+          </span>
           <button
             type="button"
-            className="btn-secondary"
-            style={{ padding: '8px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
             onClick={() => {
-              setStartDate(`${currentMonth}-01`);
-              setEndDate(todayStr);
+              setShowRangePicker((v) => !v);
+              setPickingStep('start');
             }}
+            className="pill pill-indigo"
+            style={{ border: 'none', cursor: 'pointer' }}
+          >
+            <Calendar size={12} />
+            <span>
+              {startDate === endDate
+                ? formatShortDate(startDate)
+                : `${formatShortDate(startDate)} – ${formatShortDate(endDate)}`}
+            </span>
+          </button>
+        </div>
+
+        <div className="chip-row" style={{ marginBottom: 8 }}>
+          <button
+            type="button"
+            className={`filter-chip ${rangeMode === 'today' ? 'active' : ''}`}
+            style={{ padding: '5px 11px', fontSize: 11.5 }}
+            onClick={() => applyQuickRange('today')}
+          >
+            Hari Ini
+          </button>
+          <button
+            type="button"
+            className={`filter-chip ${rangeMode === '7d' ? 'active' : ''}`}
+            style={{ padding: '5px 11px', fontSize: 11.5 }}
+            onClick={() => applyQuickRange('7d')}
+          >
+            7 Hari
+          </button>
+          <button
+            type="button"
+            className={`filter-chip ${rangeMode === 'month' ? 'active' : ''}`}
+            style={{ padding: '5px 11px', fontSize: 11.5 }}
+            onClick={() => applyQuickRange('month')}
           >
             Bulan Ini
           </button>
-          {(startDate !== todayStr || endDate !== todayStr || filterCategory !== 'ALL') && (
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ padding: '8px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
-              onClick={() => {
-                setStartDate(todayStr);
-                setEndDate(todayStr);
-                setFilterCategory('ALL');
+          <button
+            type="button"
+            className={`filter-chip ${rangeMode === 'custom' || showRangePicker ? 'active' : ''}`}
+            style={{ padding: '5px 11px', fontSize: 11.5 }}
+            onClick={() => {
+              setShowRangePicker((v) => !v);
+              setPickingStep('start');
+            }}
+          >
+            Pilih Tanggal
+          </button>
+        </div>
+
+        {showRangePicker && (() => {
+          const { y, m } = pickerYearMonth;
+          const mStr = String(m + 1).padStart(2, '0');
+          const daysInMonth = new Date(y, m + 1, 0).getDate();
+          const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+          const title = new Date(y, m, 1).toLocaleDateString('id-ID', {
+            month: 'short',
+            year: 'numeric',
+          });
+          return (
+            <div
+              style={{
+                background: 'var(--bg-card-subtle)',
+                borderRadius: 16,
+                padding: 10,
+                marginBottom: 10,
               }}
             >
-              Hari Ini
-            </button>
-          )}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 8,
+                }}
+              >
+                <button
+                  type="button"
+                  className="step-btn"
+                  onClick={() =>
+                    setPickerYearMonth((p) =>
+                      p.m === 0 ? { y: p.y - 1, m: 11 } : { y: p.y, m: p.m - 1 }
+                    )
+                  }
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span style={{ fontSize: 12, fontWeight: 800 }}>
+                  {title} • {pickingStep === 'start' ? 'Pilih Mulai' : 'Pilih Akhir'}
+                </span>
+                <button
+                  type="button"
+                  className="step-btn"
+                  onClick={() =>
+                    setPickerYearMonth((p) =>
+                      p.m === 11 ? { y: p.y + 1, m: 0 } : { y: p.y, m: p.m + 1 }
+                    )
+                  }
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(7, 1fr)',
+                  gap: 4,
+                  textAlign: 'center',
+                }}
+              >
+                {['S', 'S', 'R', 'K', 'J', 'S', 'M'].map((d, i) => (
+                  <span key={i} style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>
+                    {d}
+                  </span>
+                ))}
+                {Array.from({ length: offset }).map((_, i) => (
+                  <span key={`o-${i}`} />
+                ))}
+                {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+                  const dStr = `${y}-${mStr}-${String(day).padStart(2, '0')}`;
+                  const isEdge = dStr === startDate || dStr === endDate;
+                  const inRange = dStr > startDate && dStr < endDate;
+                  return (
+                    <button
+                      type="button"
+                      key={day}
+                      onClick={() => handlePickDay(dStr)}
+                      style={{
+                        border: 'none',
+                        borderRadius: 8,
+                        padding: '5px 0',
+                        fontSize: 11.5,
+                        fontWeight: isEdge ? 800 : 600,
+                        cursor: 'pointer',
+                        background: isEdge
+                          ? 'var(--accent-indigo)'
+                          : inRange
+                          ? 'rgba(79, 70, 229, 0.16)'
+                          : 'transparent',
+                        color: isEdge ? '#fff' : 'var(--text-primary)',
+                      }}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        <div className="form-field">
+          <label className="form-label">Kategori</label>
+          <select
+            className="form-select"
+            style={{ padding: '8px 10px', fontSize: 13 }}
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+          >
+            <option value="ALL">Semua Kategori</option>
+            {filterCategories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Ringkasan Filter */}

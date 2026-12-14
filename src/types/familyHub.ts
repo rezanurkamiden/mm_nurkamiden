@@ -10,12 +10,15 @@ export interface FamilyMember {
   color: string;
 }
 
+export type WalletOwner = 'Ayah' | 'Ibu' | 'Bersama';
+
 export interface Wallet {
   id: string;
   name: string;
   type: 'Bank' | 'E-Wallet' | 'Cash' | 'Savings';
   balance: number;
   isSavings: boolean;
+  owner?: WalletOwner;
 }
 
 export interface TrackedItemPurchase {

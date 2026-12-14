@@ -67,9 +67,11 @@ export async function parseExpenseWithAI(
 Ubah kalimat pengguna menjadi JSON pengeluaran.
 ATURAN:
 1. Jika wallet/rekening tidak disebutkan, isi "walletId": null (jangan menebak).
-2. Cocokkan item penting dengan trackedItems: ${JSON.stringify(trackedList)}.
-3. Wallet tersedia: ${JSON.stringify(walletList)}.
-4. Tanggal default: ${TODAY}.
+2. PENTING: "amount" pada setiap item WAJIB berupa TOTAL HARGA item tersebut (qty x harga satuan), BUKAN harga satuan! Contoh: "beli 2 galon @16.500" -> qty: 2, amount: 33000.
+3. "totalAmount" WAJIB sama dengan jumlah seluruh "amount" di array "items".
+4. Cocokkan item penting dengan trackedItems: ${JSON.stringify(trackedList)}.
+5. Wallet tersedia: ${JSON.stringify(walletList)}.
+6. Tanggal default: ${TODAY}.
 Format JSON:
 {
   "date": "YYYY-MM-DD",

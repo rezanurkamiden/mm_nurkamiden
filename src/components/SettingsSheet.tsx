@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { ExpensePreset, Wallet } from '../types/familyHub';
+import { ExpensePreset, Wallet, WalletOwner } from '../types/familyHub';
 import { GroqConfig, parseExpenseWithAI } from '../services/aiParser';
 import { getSupabaseConfig } from '../services/supabaseClient';
 import { formatRpPlain } from '../utils/format';
@@ -55,6 +55,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState<Wallet['type']>('Bank');
+  const [owner, setOwner] = useState<WalletOwner>('Ayah');
   const [balance, setBalance] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       type,
       balance: bal,
       isSavings: type === 'Savings',
+      owner,
     };
     if (editingWalletId) {
       await onUpdateWallet(editingWalletId, payload);
@@ -123,6 +125,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setEditingWalletId(w.id);
     setName(w.name);
     setType(w.type);
+    setOwner(w.owner || 'Bersama');
     setBalance(String(w.balance));
   };
 
@@ -342,6 +345,18 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
               <div className="form-row-2">
                 <div className="form-field">
+                  <label className="form-label">Pemilik</label>
+                  <select
+                    className="form-select"
+                    value={owner}
+                    onChange={(e) => setOwner(e.target.value as WalletOwner)}
+                  >
+                    <option value="Ayah">Ayah</option>
+                    <option value="Ibu">Ibu</option>
+                    <option value="Bersama">Bersama</option>
+                  </select>
+                </div>
+                <div className="form-field">
                   <label className="form-label">Tipe</label>
                   <select
                     className="form-select"
@@ -354,14 +369,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <option value="Savings">Savings / Tabungan</option>
                   </select>
                 </div>
-                <div className="form-field">
-                  <label className="form-label">Saldo (Rp)</label>
-                  <RupiahInput
-                    placeholder="0"
-                    value={balance}
-                    onChangeValue={setBalance}
-                  />
-                </div>
+              </div>
+              <div className="form-field">
+                <label className="form-label">Saldo (Rp)</label>
+                <RupiahInput
+                  placeholder="0"
+                  value={balance}
+                  onChangeValue={setBalance}
+                />
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {editingWalletId && (
@@ -403,7 +418,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div className="list-row" key={w.id} style={{ padding: '6px 0' }}>
                     <div className="row-main">
                       <div className="row-title">{w.name}</div>
-                      <div className="row-sub">{w.type}</div>
+                      <div className="row-sub">
+                        {w.type} • {w.owner || 'Bersama'}
+                      </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <strong>{formatRpPlain(w.balance)}</strong>

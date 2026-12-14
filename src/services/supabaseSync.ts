@@ -164,6 +164,7 @@ export async function fetchFamilyState(
     type: mapWalletTypeFromDb(w.type),
     balance: Number(w.balance_idr) || 0,
     isSavings: Boolean(w.is_savings),
+    owner: (w.owner as Wallet['owner']) || undefined,
   }));
 
   const categories: string[] = (catsRes.data ?? []).map((c) => c.name);
@@ -240,6 +241,7 @@ export async function dbAddWallet(
     type: mapWalletTypeToDb(wallet.type),
     balance_idr: wallet.balance,
     is_savings: wallet.isSavings,
+    owner: wallet.owner || 'Bersama',
   });
 }
 
@@ -255,6 +257,7 @@ export async function dbUpdateWallet(
       type: mapWalletTypeToDb(wallet.type),
       balance_idr: wallet.balance,
       is_savings: wallet.isSavings,
+      owner: wallet.owner || 'Bersama',
     })
     .eq('id', walletId);
 }

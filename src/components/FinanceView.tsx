@@ -24,6 +24,16 @@ const getWalletColorClass = (w: Wallet) => {
   return 'wallet-tile-bank';
 };
 
+const inferWalletOwner = (w: Wallet): 'Ayah' | 'Ibu' | 'Bersama' => {
+  if (w.owner === 'Ayah' || w.owner === 'Ibu' || w.owner === 'Bersama') {
+    if (w.owner !== 'Bersama') return w.owner;
+  }
+  const lower = w.name.toLowerCase();
+  if (lower.includes('ibu') || lower.includes('tasya')) return 'Ibu';
+  if (lower.includes('ayah') || lower.includes('reza')) return 'Ayah';
+  return w.owner || 'Bersama';
+};
+
 export const FinanceView: React.FC<FinanceViewProps> = ({
   state,
   hideBalance,
@@ -49,6 +59,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     return { y: d.getFullYear(), m: d.getMonth() };
   });
   const [filterCategory, setFilterCategory] = useState('ALL');
+  const [pageSizeMode, setPageSizeMode] = useState<'10' | 'all'>('10');
+  const [currentPage, setCurrentPage] = useState(1);
 
   const applyQuickRange = (mode: 'today' | '7d' | 'month') => {
     setRangeMode(mode);
@@ -65,6 +77,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       setStartDate(`${currentMonth}-01`);
       setEndDate(todayStr);
     }
+    setCurrentPage(1);
   };
 
   const handlePickDay = (dateStr: string) => {
@@ -83,6 +96,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       setPickingStep('start');
       setShowRangePicker(false);
     }
+    setCurrentPage(1);
   };
 
   const formatShortDate = (dStr: string) => {
@@ -124,6 +138,23 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     .filter((t) => t.type === 'expense')
     .reduce((acc, t) => acc + t.amount, 0);
 
+  const totalPages =
+    pageSizeMode === 'all' ? 1 : Math.max(1, Math.ceil(filteredTx.length / 10));
+  const safePage = Math.min(currentPage, totalPages);
+  const displayedTx =
+    pageSizeMode === 'all'
+      ? filteredTx
+      : filteredTx.slice((safePage - 1) * 10, safePage * 10);
+
+  const walletGroups: { label: string; items: Wallet[] }[] = (
+    ['Ayah', 'Ibu', 'Bersama'] as const
+  )
+    .map((ownerKey) => ({
+      label: ownerKey === 'Bersama' ? 'Rekening Bersama' : `Rekening ${ownerKey}`,
+      items: state.wallets.filter((w) => inferWalletOwner(w) === ownerKey),
+    }))
+    .filter((g) => g.items.length > 0);
+
   return (
     <>
       <div className="section-header" style={{ marginTop: 4 }}>
@@ -136,29 +167,52 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       </div>
 
       {state.wallets.length > 0 ? (
-        <div className="wallet-carousel">
-          {state.wallets.map((w) => (
-            <div className={`wallet-tile ${getWalletColorClass(w)}`} key={w.id}>
-              <div className="wallet-tile-top">
-                <span className="wallet-badge">{w.type}</span>
-                {w.isSavings && (
-                  <span
-                    className="pill"
-                    style={{
-                      fontSize: 9,
-                      background: 'rgba(255,255,255,0.22)',
-                      color: '#fff',
-                    }}
-                  >
-                    Tabungan
-                  </span>
-                )}
+        walletGroups.map((group) => {
+          const groupTotal = group.items
+            .filter((w) => !w.isSavings)
+            .reduce((s, w) => s + w.balance, 0);
+          return (
+            <div key={group.label} style={{ marginBottom: 10 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  margin: '0 2px 6px',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>{group.label}</span>
+                <span>{formatRp(groupTotal, hideBalance)}</span>
               </div>
-              <div className="wallet-name">{w.name}</div>
-              <div className="wallet-bal">{formatRp(w.balance, hideBalance)}</div>
+              <div className="wallet-carousel" style={{ marginBottom: 4 }}>
+                {group.items.map((w) => (
+                  <div className={`wallet-tile ${getWalletColorClass(w)}`} key={w.id}>
+                    <div className="wallet-tile-top">
+                      <span className="wallet-badge">{w.type}</span>
+                      {w.isSavings && (
+                        <span
+                          className="pill"
+                          style={{
+                            fontSize: 9,
+                            background: 'rgba(255,255,255,0.22)',
+                            color: '#fff',
+                          }}
+                        >
+                          Tabungan
+                        </span>
+                      )}
+                    </div>
+                    <div className="wallet-name">{w.name}</div>
+                    <div className="wallet-bal">{formatRp(w.balance, hideBalance)}</div>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
+          );
+        })
       ) : (
         <div className="bento-card">
           <p className="sub-metric">
@@ -416,21 +470,41 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           );
         })()}
 
-        <div className="form-field">
-          <label className="form-label">Kategori</label>
-          <select
-            className="form-select"
-            style={{ padding: '8px 10px', fontSize: 13 }}
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-          >
-            <option value="ALL">Semua Kategori</option>
-            {filterCategories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+        <div className="form-row-2">
+          <div className="form-field">
+            <label className="form-label">Kategori</label>
+            <select
+              className="form-select"
+              style={{ padding: '8px 10px', fontSize: 13 }}
+              value={filterCategory}
+              onChange={(e) => {
+                setFilterCategory(e.target.value);
+                setCurrentPage(1);
+              }}
+            >
+              <option value="ALL">Semua Kategori</option>
+              {filterCategories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label className="form-label">Tampilan Tabel</label>
+            <select
+              className="form-select"
+              style={{ padding: '8px 10px', fontSize: 13 }}
+              value={pageSizeMode}
+              onChange={(e) => {
+                setPageSizeMode(e.target.value as '10' | 'all');
+                setCurrentPage(1);
+              }}
+            >
+              <option value="10">10 Data / Hal</option>
+              <option value="all">Semua ({filteredTx.length})</option>
+            </select>
+          </div>
         </div>
 
         {/* Ringkasan Filter */}
@@ -455,86 +529,124 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {/* Tabel Transaksi */}
       <div className="bento-card" style={{ padding: 12 }}>
-        {filteredTx.length > 0 ? (
-          <div className="tx-table-wrap">
-            <table className="tx-table">
-              <thead>
-                <tr>
-                  <th>Tanggal</th>
-                  <th>Keterangan</th>
-                  <th>Wallet</th>
-                  <th style={{ textAlign: 'right' }}>Nominal</th>
-                  {canEdit && <th style={{ textAlign: 'right' }}>Aksi</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredTx.map((tx) => {
-                  const sign =
-                    tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄' : '-';
-                  const cls =
-                    tx.type === 'income'
-                      ? 'amount-income'
-                      : tx.type === 'transfer'
-                      ? 'amount-transfer'
-                      : 'amount-expense';
-                  return (
-                    <tr key={tx.id}>
-                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: 11 }}>
-                        {tx.date.slice(5)}
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 700, fontSize: 12 }}>{tx.title}</div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          {tx.category} • {tx.by}
-                        </div>
-                      </td>
-                      <td style={{ fontSize: 11 }}>{getWalletName(tx.walletId)}</td>
-                      <td
-                        className={cls}
-                        style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}
-                      >
-                        {sign}
-                        {formatRpPlain(tx.amount)}
-                      </td>
-                      {canEdit && (
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          {tx.type !== 'transfer' && (
+        {displayedTx.length > 0 ? (
+          <>
+            <div className="tx-table-wrap">
+              <table className="tx-table">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Keterangan</th>
+                    <th>Wallet</th>
+                    <th style={{ textAlign: 'right' }}>Nominal</th>
+                    {canEdit && <th style={{ textAlign: 'right' }}>Aksi</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedTx.map((tx) => {
+                    const sign =
+                      tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄' : '-';
+                    const cls =
+                      tx.type === 'income'
+                        ? 'amount-income'
+                        : tx.type === 'transfer'
+                        ? 'amount-transfer'
+                        : 'amount-expense';
+                    return (
+                      <tr key={tx.id}>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: 11 }}>
+                          {tx.date.slice(5)}
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 700, fontSize: 12 }}>{tx.title}</div>
+                          <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            {tx.category} • {tx.by}
+                          </div>
+                        </td>
+                        <td style={{ fontSize: 11 }}>{getWalletName(tx.walletId)}</td>
+                        <td
+                          className={cls}
+                          style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap' }}
+                        >
+                          {sign}
+                          {formatRpPlain(tx.amount)}
+                        </td>
+                        {canEdit && (
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {tx.type !== 'transfer' && (
+                              <button
+                                type="button"
+                                onClick={() => onEditTransaction(tx)}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: 'var(--text-muted)',
+                                  cursor: 'pointer',
+                                  marginRight: 6,
+                                }}
+                                aria-label="Edit transaksi"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => onEditTransaction(tx)}
+                              onClick={() => onDeleteTransaction(tx)}
                               style={{
                                 background: 'none',
                                 border: 'none',
-                                color: 'var(--text-muted)',
+                                color: 'var(--accent-rose)',
                                 cursor: 'pointer',
-                                marginRight: 6,
                               }}
-                              aria-label="Edit transaksi"
+                              aria-label="Hapus transaksi"
                             >
-                              <Pencil size={13} />
+                              <Trash2 size={13} />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onDeleteTransaction(tx)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: 'var(--accent-rose)',
-                              cursor: 'pointer',
-                            }}
-                            aria-label="Hapus transaksi"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {pageSizeMode === '10' && totalPages > 1 && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: 10,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--border-subtle)',
+                  fontSize: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '6px 12px', fontSize: 11.5 }}
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                >
+                  ‹ Prev
+                </button>
+                <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Hal {safePage} / {totalPages} ({filteredTx.length} data)
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '6px 12px', fontSize: 11.5 }}
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next ›
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <p className="sub-metric">Tidak ada transaksi sesuai filter yang dipilih.</p>
         )}

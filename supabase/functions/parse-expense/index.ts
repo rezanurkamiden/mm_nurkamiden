@@ -33,10 +33,12 @@ serve(async (req) => {
 Ubah kalimat pengguna menjadi JSON terstruktur untuk transaksi pengeluaran.
 ATURAN KETAT:
 1. Jika wallet/rekening tidak disebutkan secara eksplisit, isi "walletId": null (JANGAN menebak).
-2. Cocokkan item penting dengan daftar trackedItems berikut jika relevan: ${JSON.stringify(trackedItems)}.
-3. Daftar wallet tersedia: ${JSON.stringify(wallets)}.
-4. Tanggal default hari ini jika tidak jelas: ${today}.
-5. Kembalikan HANYA JSON valid dengan format:
+2. PENTING: "amount" pada setiap item WAJIB berupa TOTAL HARGA untuk item tersebut (qty x harga satuan), BUKAN harga satuan! Contoh: "beli 2 galon @16.500" -> qty: 2, amount: 33000.
+3. "totalAmount" WAJIB sama dengan jumlah seluruh "amount" di dalam array "items".
+4. Cocokkan item penting dengan daftar trackedItems berikut jika relevan: ${JSON.stringify(trackedItems)}.
+5. Daftar wallet tersedia: ${JSON.stringify(wallets)}.
+6. Tanggal default hari ini jika tidak jelas: ${today}.
+7. Kembalikan HANYA JSON valid dengan format:
 {
   "date": "YYYY-MM-DD",
   "merchant": "string",

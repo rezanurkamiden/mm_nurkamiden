@@ -144,10 +144,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       : filteredTx.slice((safePage - 1) * 10, safePage * 10);
 
   const groupNames = Array.from(new Set(state.wallets.map(getWalletGroupName)));
-  const walletGroups = groupNames.map((groupName) => ({
-    label: groupName,
-    items: state.wallets.filter((w) => getWalletGroupName(w) === groupName),
-  }));
+  const walletGroups = groupNames
+    .map((groupName) => {
+      const items = state.wallets
+        .filter((w) => getWalletGroupName(w) === groupName)
+        .sort((a, b) => b.balance - a.balance);
+      const totalAll = items.reduce((s, w) => s + w.balance, 0);
+      return { label: groupName, items, totalAll };
+    })
+    .sort((a, b) => b.totalAll - a.totalAll);
 
   return (
     <>

@@ -18,9 +18,10 @@ interface SettingsSheetProps {
   onClose: () => void;
   onAddWallet: (wallet: Omit<Wallet, 'id'>) => Promise<void>;
   onUpdateWallet: (walletId: string, wallet: Omit<Wallet, 'id'>) => Promise<void>;
-  onDeleteWallet: (wallet: Wallet) => Promise<void>;
+  onDeleteWallet: (wallet: Wallet) => void;
   onAddCategory: (category: string) => Promise<void>;
-  onRemoveCategory: (category: string) => Promise<void>;
+  onRemoveCategory: (category: string) => void;
+  onDeletePreset: (preset: ExpensePreset) => void;
   onSavePresets: (presets: ExpensePreset[]) => void;
   onSaveGroqConfig: (cfg: GroqConfig) => void;
   onSaveSupabaseConfig: (url: string, anonKey: string) => void;
@@ -43,6 +44,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onDeleteWallet,
   onAddCategory,
   onRemoveCategory,
+  onDeletePreset,
   onSavePresets,
   onSaveGroqConfig,
   onSaveSupabaseConfig,
@@ -55,7 +57,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [type, setType] = useState<Wallet['type']>('Bank');
-  const [owner, setOwner] = useState<WalletOwner>('Ayah');
+  const [owner, setOwner] = useState<WalletOwner>('');
   const [balance, setBalance] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       type,
       balance: bal,
       isSavings: type === 'Savings',
-      owner,
+      owner: owner.trim() || 'Umum',
     };
     if (editingWalletId) {
       await onUpdateWallet(editingWalletId, payload);
@@ -125,7 +127,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setEditingWalletId(w.id);
     setName(w.name);
     setType(w.type);
-    setOwner(w.owner || 'Bersama');
+    setOwner(w.owner || '');
     setBalance(String(w.balance));
   };
 
@@ -176,8 +178,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     setPresetText(p.text);
   };
 
-  const handleDeletePreset = (id: string) => {
-    onSavePresets(presets.filter((p) => p.id !== id));
+  const handleDeletePreset = (p: ExpensePreset) => {
+    onDeletePreset(p);
   };
 
   return (
@@ -311,7 +313,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeletePreset(p.id)}
+                        onClick={() => handleDeletePreset(p)}
                         style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer' }}
                         aria-label="Hapus contoh"
                       >
@@ -345,16 +347,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
               <div className="form-row-2">
                 <div className="form-field">
-                  <label className="form-label">Pemilik</label>
-                  <select
-                    className="form-select"
+                  <label className="form-label">Grup / Pemilik</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Misal: Reza / Tasya"
                     value={owner}
-                    onChange={(e) => setOwner(e.target.value as WalletOwner)}
-                  >
-                    <option value="Ayah">Ayah</option>
-                    <option value="Ibu">Ibu</option>
-                    <option value="Bersama">Bersama</option>
-                  </select>
+                    onChange={(e) => setOwner(e.target.value)}
+                  />
                 </div>
                 <div className="form-field">
                   <label className="form-label">Tipe</label>

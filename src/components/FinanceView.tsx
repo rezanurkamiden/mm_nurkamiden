@@ -24,14 +24,11 @@ const getWalletColorClass = (w: Wallet) => {
   return 'wallet-tile-bank';
 };
 
-const inferWalletOwner = (w: Wallet): 'Ayah' | 'Ibu' | 'Bersama' => {
-  if (w.owner === 'Ayah' || w.owner === 'Ibu' || w.owner === 'Bersama') {
-    if (w.owner !== 'Bersama') return w.owner;
+const getWalletGroupName = (w: Wallet): string => {
+  if (w.owner && w.owner.trim() && w.owner.trim().toLowerCase() !== 'bersama') {
+    return w.owner.trim();
   }
-  const lower = w.name.toLowerCase();
-  if (lower.includes('ibu') || lower.includes('tasya')) return 'Ibu';
-  if (lower.includes('ayah') || lower.includes('reza')) return 'Ayah';
-  return w.owner || 'Bersama';
+  return w.owner?.trim() || 'Umum';
 };
 
 export const FinanceView: React.FC<FinanceViewProps> = ({
@@ -146,14 +143,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       ? filteredTx
       : filteredTx.slice((safePage - 1) * 10, safePage * 10);
 
-  const walletGroups: { label: string; items: Wallet[] }[] = (
-    ['Ayah', 'Ibu', 'Bersama'] as const
-  )
-    .map((ownerKey) => ({
-      label: ownerKey === 'Bersama' ? 'Rekening Bersama' : `Rekening ${ownerKey}`,
-      items: state.wallets.filter((w) => inferWalletOwner(w) === ownerKey),
-    }))
-    .filter((g) => g.items.length > 0);
+  const groupNames = Array.from(new Set(state.wallets.map(getWalletGroupName)));
+  const walletGroups = groupNames.map((groupName) => ({
+    label: groupName,
+    items: state.wallets.filter((w) => getWalletGroupName(w) === groupName),
+  }));
 
   return (
     <>
@@ -501,7 +495,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 setCurrentPage(1);
               }}
             >
-              <option value="10">10 Data / Hal</option>
+              <option value="10">10 Data</option>
               <option value="all">Semua ({filteredTx.length})</option>
             </select>
           </div>

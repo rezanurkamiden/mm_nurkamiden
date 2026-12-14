@@ -35,6 +35,7 @@ import { AuthSheet } from './components/AuthSheet';
 import { RupiahInput } from './components/RupiahInput';
 import { GroqConfig } from './services/aiParser';
 import { getSupabaseClient, getSupabaseConfig } from './services/supabaseClient';
+import { formatRpPlain } from './utils/format';
 import {
   dbAddCalendarEvent,
   dbAddCategory,
@@ -99,6 +100,11 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    detail: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Supabase Auth & Realtime state
   const [sbVersion, setSbVersion] = useState(0);
@@ -513,39 +519,45 @@ export default function App() {
     });
   };
 
-  const handleDeleteTransaction = async (tx: Transaction) => {
-    await withSaving(async () => {
-      const walletUpdates: { id: string; newBalance: number }[] = [];
-      if (tx.type === 'transfer' && tx.toWalletId) {
-        const fromW = state.wallets.find((w) => w.id === tx.walletId);
-        const toW = state.wallets.find((w) => w.id === tx.toWalletId);
-        if (fromW) walletUpdates.push({ id: fromW.id, newBalance: fromW.balance + tx.amount });
-        if (toW) walletUpdates.push({ id: toW.id, newBalance: toW.balance - tx.amount });
-      } else {
-        const w = state.wallets.find((x) => x.id === tx.walletId);
-        if (w) {
-          walletUpdates.push({
-            id: w.id,
-            newBalance: w.balance + (tx.type === 'income' ? -tx.amount : tx.amount),
-          });
-        }
-      }
+  const handleDeleteTransaction = (tx: Transaction) => {
+    setPendingDelete({
+      title: `Hapus transaksi "${tx.title}"?`,
+      detail: `Nominal ${formatRpPlain(tx.amount)} (${tx.date}). Saldo wallet terkait akan disesuaikan kembali.`,
+      onConfirm: async () => {
+        await withSaving(async () => {
+          const walletUpdates: { id: string; newBalance: number }[] = [];
+          if (tx.type === 'transfer' && tx.toWalletId) {
+            const fromW = state.wallets.find((w) => w.id === tx.walletId);
+            const toW = state.wallets.find((w) => w.id === tx.toWalletId);
+            if (fromW) walletUpdates.push({ id: fromW.id, newBalance: fromW.balance + tx.amount });
+            if (toW) walletUpdates.push({ id: toW.id, newBalance: toW.balance - tx.amount });
+          } else {
+            const w = state.wallets.find((x) => x.id === tx.walletId);
+            if (w) {
+              walletUpdates.push({
+                id: w.id,
+                newBalance: w.balance + (tx.type === 'income' ? -tx.amount : tx.amount),
+              });
+            }
+          }
 
-      if (isCloudSynced && sb) {
-        await dbDeleteTransactionAndWallets(sb, tx.id, walletUpdates);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          walletUpdates.forEach((u) => {
-            const w = next.wallets.find((x) => x.id === u.id);
-            if (w) w.balance = u.newBalance;
-          });
-          next.transactions = next.transactions.filter((t) => t.id !== tx.id);
-          return next;
+          if (isCloudSynced && sb) {
+            await dbDeleteTransactionAndWallets(sb, tx.id, walletUpdates);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              walletUpdates.forEach((u) => {
+                const w = next.wallets.find((x) => x.id === u.id);
+                if (w) w.balance = u.newBalance;
+              });
+              next.transactions = next.transactions.filter((t) => t.id !== tx.id);
+              return next;
+            });
+          }
+          showToast('Transaksi dihapus & saldo wallet disesuaikan.');
         });
-      }
-      showToast('Transaksi dihapus & saldo wallet disesuaikan.');
+      },
     });
   };
 
@@ -602,19 +614,25 @@ export default function App() {
     });
   };
 
-  const handleDeleteBudget = async (b: BudgetItem) => {
-    await withSaving(async () => {
-      if (isCloudSynced && sb) {
-        await dbDeleteBudget(sb, b.id);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          next.budgets = next.budgets.filter((x) => x.id !== b.id);
-          return next;
+  const handleDeleteBudget = (b: BudgetItem) => {
+    setPendingDelete({
+      title: `Hapus budget "${b.category}"?`,
+      detail: `Batas bulanan ${formatRpPlain(b.limit)} akan dihapus dari daftar budget.`,
+      onConfirm: async () => {
+        await withSaving(async () => {
+          if (isCloudSynced && sb) {
+            await dbDeleteBudget(sb, b.id);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              next.budgets = next.budgets.filter((x) => x.id !== b.id);
+              return next;
+            });
+          }
+          showToast(`Budget ${b.category} dihapus.`);
         });
-      }
-      showToast(`Budget ${b.category} dihapus.`);
+      },
     });
   };
 
@@ -671,19 +689,25 @@ export default function App() {
     });
   };
 
-  const handleDeleteTracked = async (cfg: TrackedItemConfig) => {
-    await withSaving(async () => {
-      if (isCloudSynced && sb && familyCtx) {
-        await dbDeleteTrackedConfig(sb, familyCtx.familyId, cfg.key);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          next.trackedConfigs = next.trackedConfigs.filter((c) => c.key !== cfg.key);
-          return next;
+  const handleDeleteTracked = (cfg: TrackedItemConfig) => {
+    setPendingDelete({
+      title: `Hapus barang "${cfg.name}"?`,
+      detail: `Barang "${cfg.name}" (${cfg.unit}) akan dihapus dari pelacak bulanan.`,
+      onConfirm: async () => {
+        await withSaving(async () => {
+          if (isCloudSynced && sb && familyCtx) {
+            await dbDeleteTrackedConfig(sb, familyCtx.familyId, cfg.key);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              next.trackedConfigs = next.trackedConfigs.filter((c) => c.key !== cfg.key);
+              return next;
+            });
+          }
+          showToast(`${cfg.name} dihapus dari pelacak.`);
         });
-      }
-      showToast(`${cfg.name} dihapus dari pelacak.`);
+      },
     });
   };
 
@@ -742,19 +766,25 @@ export default function App() {
     });
   };
 
-  const handleDeleteEvent = async (ev: CalendarEvent) => {
-    await withSaving(async () => {
-      if (isCloudSynced && sb) {
-        await dbDeleteCalendarEvent(sb, ev.id);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          next.calendarEvents = next.calendarEvents.filter((e) => e.id !== ev.id);
-          return next;
+  const handleDeleteEvent = (ev: CalendarEvent) => {
+    setPendingDelete({
+      title: `Hapus agenda "${ev.title}"?`,
+      detail: `Tanggal ${ev.date} akan dihapus dari Kalender Keluarga.`,
+      onConfirm: async () => {
+        await withSaving(async () => {
+          if (isCloudSynced && sb) {
+            await dbDeleteCalendarEvent(sb, ev.id);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              next.calendarEvents = next.calendarEvents.filter((e) => e.id !== ev.id);
+              return next;
+            });
+          }
+          showToast('Agenda dihapus dari Kalender.');
         });
-      }
-      showToast('Agenda dihapus dari Kalender.');
+      },
     });
   };
 
@@ -862,19 +892,25 @@ export default function App() {
     });
   };
 
-  const handleDeleteWallet = async (wallet: Wallet) => {
-    await withSaving(async () => {
-      if (isCloudSynced && sb) {
-        await dbDeleteWallet(sb, wallet.id);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          next.wallets = next.wallets.filter((w) => w.id !== wallet.id);
-          return next;
+  const handleDeleteWallet = (wallet: Wallet) => {
+    setPendingDelete({
+      title: `Hapus rekening "${wallet.name}"?`,
+      detail: `Saldo saat ini ${formatRpPlain(wallet.balance)} (${wallet.type}). Pastikan tidak ada transaksi penting yang masih memakai rekening ini.`,
+      onConfirm: async () => {
+        await withSaving(async () => {
+          if (isCloudSynced && sb) {
+            await dbDeleteWallet(sb, wallet.id);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              next.wallets = next.wallets.filter((w) => w.id !== wallet.id);
+              return next;
+            });
+          }
+          showToast(`Rekening ${wallet.name} dihapus.`);
         });
-      }
-      showToast(`Rekening ${wallet.name} dihapus.`);
+      },
     });
   };
 
@@ -894,19 +930,35 @@ export default function App() {
     });
   };
 
-  const handleRemoveCategory = async (category: string) => {
-    await withSaving(async () => {
-      if (isCloudSynced && sb && familyCtx) {
-        await dbDeleteCategory(sb, familyCtx.familyId, category);
-        await syncFromCloud();
-      } else {
-        setState((prev) => {
-          const next = structuredClone(prev);
-          next.categories = next.categories.filter((c) => c !== category);
-          return next;
+  const handleRemoveCategory = (category: string) => {
+    setPendingDelete({
+      title: `Hapus kategori "${category}"?`,
+      detail: 'Kategori ini akan dihapus dari daftar pilihan.',
+      onConfirm: async () => {
+        await withSaving(async () => {
+          if (isCloudSynced && sb && familyCtx) {
+            await dbDeleteCategory(sb, familyCtx.familyId, category);
+            await syncFromCloud();
+          } else {
+            setState((prev) => {
+              const next = structuredClone(prev);
+              next.categories = next.categories.filter((c) => c !== category);
+              return next;
+            });
+          }
+          showToast(`Kategori "${category}" dihapus.`);
         });
-      }
-      showToast(`Kategori "${category}" dihapus.`);
+      },
+    });
+  };
+
+  const handleDeletePreset = (preset: ExpensePreset) => {
+    setPendingDelete({
+      title: `Hapus contoh "${preset.label}"?`,
+      detail: `Kalimat "${preset.text}" akan dihapus.`,
+      onConfirm: async () => {
+        handleSavePresets(presets.filter((p) => p.id !== preset.id));
+      },
     });
   };
 
@@ -1166,6 +1218,7 @@ export default function App() {
           onDeleteWallet={handleDeleteWallet}
           onAddCategory={handleAddCategory}
           onRemoveCategory={handleRemoveCategory}
+          onDeletePreset={handleDeletePreset}
           onSavePresets={handleSavePresets}
           onSaveGroqConfig={handleSaveGroqConfig}
           onSaveSupabaseConfig={handleSaveSupabaseConfig}
@@ -1558,6 +1611,66 @@ export default function App() {
                   </button>
                 </>
               )}
+            </section>
+          </>
+        )}
+
+        {pendingDelete && (
+          <>
+            <div
+              className="sheet-backdrop"
+              style={{ zIndex: 65 }}
+              onClick={() => !isSaving && setPendingDelete(null)}
+            />
+            <section
+              className="bottom-sheet"
+              style={{ zIndex: 70 }}
+              aria-label="Konfirmasi Hapus"
+            >
+              <div className="sheet-handle" />
+              <div className="sheet-header">
+                <div className="sheet-title-wrap">
+                  <span
+                    className="ai-badge-pill"
+                    style={{ background: 'var(--accent-rose)' }}
+                  >
+                    Konfirmasi Hapus
+                  </span>
+                  <h2>{pendingDelete.title}</h2>
+                </div>
+                <button
+                  className="close-btn"
+                  disabled={isSaving}
+                  onClick={() => setPendingDelete(null)}
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="sheet-hint">{pendingDelete.detail}</p>
+              <div className="confirm-actions">
+                <button
+                  className="btn-secondary"
+                  disabled={isSaving}
+                  onClick={() => setPendingDelete(null)}
+                >
+                  Batal
+                </button>
+                <button
+                  className="btn-primary-gradient"
+                  style={{
+                    justifyContent: 'center',
+                    background: 'var(--accent-rose)',
+                    boxShadow: '0 6px 16px -4px rgba(244, 63, 94, 0.45)',
+                  }}
+                  disabled={isSaving}
+                  onClick={async () => {
+                    await pendingDelete.onConfirm();
+                    setPendingDelete(null);
+                  }}
+                >
+                  {isSaving ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+              </div>
             </section>
           </>
         )}

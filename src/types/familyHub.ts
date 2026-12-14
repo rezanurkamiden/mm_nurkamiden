@@ -10,7 +10,7 @@ export interface FamilyMember {
   color: string;
 }
 
-export type WalletOwner = 'Ayah' | 'Ibu' | 'Bersama';
+export type WalletOwner = string;
 
 export interface Wallet {
   id: string;

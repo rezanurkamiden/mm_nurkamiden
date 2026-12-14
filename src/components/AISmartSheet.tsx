@@ -50,6 +50,13 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
         groqConfig,
         categories
       );
+      if (
+        result.items.length === 1 &&
+        result.totalAmount > 0 &&
+        result.items[0].amount !== result.totalAmount
+      ) {
+        result.items[0].amount = result.totalAmount;
+      }
       setDraft(result);
     } finally {
       setLoading(false);

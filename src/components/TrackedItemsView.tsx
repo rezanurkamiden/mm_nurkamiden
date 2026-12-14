@@ -29,12 +29,13 @@ export const TrackedItemsView: React.FC<TrackedItemsViewProps> = ({
       if (tx.date.startsWith(currentMonth) && tx.trackedItems) {
         tx.trackedItems.forEach((ti) => {
           if (ti.itemKey === cfg.key) {
+            const lineAmount = tx.trackedItems!.length === 1 ? tx.amount : ti.amount;
             totalQty += ti.qty;
-            totalAmount += ti.amount;
+            totalAmount += lineAmount;
             purchases.push({
               date: tx.date,
               qty: ti.qty,
-              amount: ti.amount,
+              amount: lineAmount,
               by: tx.by,
             });
           }

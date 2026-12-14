@@ -44,7 +44,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         tx.trackedItems.forEach((ti) => {
           if (ti.itemKey === cfg.key) {
             totalQty += ti.qty;
-            totalAmount += ti.amount;
+            totalAmount += tx.trackedItems!.length === 1 ? tx.amount : ti.amount;
           }
         });
       }

@@ -1464,30 +1464,28 @@ export default function App() {
                         </div>
                       ) : (
                         <>
-                          <div className="form-row-2">
-                            <div className="form-field">
-                              <label className="form-label">Tanggal</label>
-                              <input
-                                type="date"
-                                className="form-input"
-                                value={manualDate}
-                                onChange={(e) => setManualDate(e.target.value)}
-                              />
-                            </div>
-                            <div className="form-field">
-                              <label className="form-label">Kategori Budget</label>
-                              <select
-                                className="form-select"
-                                value={manualCategory}
-                                onChange={(e) => setManualCategory(e.target.value)}
-                              >
-                                {state.categories.map((cat) => (
-                                  <option key={cat} value={cat}>
-                                    {cat}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
+                          <div className="form-field">
+                            <label className="form-label">Tanggal</label>
+                            <input
+                              type="date"
+                              className="form-input"
+                              value={manualDate}
+                              onChange={(e) => setManualDate(e.target.value)}
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label className="form-label">Kategori Budget</label>
+                            <select
+                              className="form-select"
+                              value={manualCategory}
+                              onChange={(e) => setManualCategory(e.target.value)}
+                            >
+                              {state.categories.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {cat}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                           <div className={manualTrackedKey ? 'form-row-2' : 'form-field'}>
                             <div className="form-field">
@@ -1661,29 +1659,27 @@ export default function App() {
                   </div>
                   <div className="draft-card">
                     <div className="form-stack">
-                      <div className="form-row-2">
-                        <div className="form-field">
-                          <label className="form-label">Tanggal</label>
-                          <input
-                            type="date"
-                            className="form-input"
-                            value={eventDate}
-                            onChange={(e) => setEventDate(e.target.value)}
-                          />
-                        </div>
-                        <div className="form-field">
-                          <label className="form-label">Diulang Setiap</label>
-                          <select
-                            className="form-select"
-                            value={eventRepeat}
-                            onChange={(e) => setEventRepeat(e.target.value as RepeatInterval)}
-                          >
-                            <option value="none">Sekali saja</option>
-                            <option value="monthly">1 Bulan</option>
-                            <option value="quarterly">3 Bulan</option>
-                            <option value="yearly">1 Tahun</option>
-                          </select>
-                        </div>
+                      <div className="form-field">
+                        <label className="form-label">Tanggal</label>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={eventDate}
+                          onChange={(e) => setEventDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label className="form-label">Diulang Setiap</label>
+                        <select
+                          className="form-select"
+                          value={eventRepeat}
+                          onChange={(e) => setEventRepeat(e.target.value as RepeatInterval)}
+                        >
+                          <option value="none">Sekali saja</option>
+                          <option value="monthly">1 Bulan</option>
+                          <option value="quarterly">3 Bulan</option>
+                          <option value="yearly">1 Tahun</option>
+                        </select>
                       </div>
                       <div className="form-field">
                         <label className="form-label">Agenda</label>

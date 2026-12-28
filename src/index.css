@@ -1098,6 +1098,10 @@ body {
 .form-input,
 .form-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  display: block;
+  box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 14px;
   border: 1.5px solid var(--border-subtle);
@@ -1108,6 +1112,13 @@ body {
   font-weight: 600;
   outline: none;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+input[type='date'].form-input {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+  min-height: 40px;
 }
 
 .form-input::placeholder {

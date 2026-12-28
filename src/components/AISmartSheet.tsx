@@ -196,33 +196,31 @@ export const AISmartSheet: React.FC<AISmartSheetProps> = ({
                       onChange={(e) => setDraft({ ...draft, merchant: e.target.value })}
                     />
                   </div>
-                  <div className="form-row-2">
-                    <div className="form-field">
-                      <label className="form-label">Tanggal</label>
-                      <input
-                        type="date"
-                        className="form-input"
-                        value={draft.date}
-                        onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-                      />
-                    </div>
-                    <div className="form-field">
-                      <label className="form-label">Kategori</label>
-                      <select
-                        className="form-select"
-                        value={draft.category}
-                        onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                      >
-                        {categories.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                        {!categories.includes(draft.category) && (
-                          <option value={draft.category}>{draft.category}</option>
-                        )}
-                      </select>
-                    </div>
+                  <div className="form-field">
+                    <label className="form-label">Tanggal</label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={draft.date}
+                      onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label">Kategori</label>
+                    <select
+                      className="form-select"
+                      value={draft.category}
+                      onChange={(e) => setDraft({ ...draft, category: e.target.value })}
+                    >
+                      {categories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                      {!categories.includes(draft.category) && (
+                        <option value={draft.category}>{draft.category}</option>
+                      )}
+                    </select>
                   </div>
                 </div>
 
